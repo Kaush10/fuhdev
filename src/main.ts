@@ -1,4 +1,5 @@
 import './style.css'
+import { achievements } from './data/achievements'
 import { restore, save } from './save'
 import {
   advance,
@@ -16,6 +17,7 @@ import {
   yell,
 } from './game'
 import { fmt, routes } from './data/economy'
+import { stops } from './render/route'
 import { cameras, createScene } from './render/scene'
 import { portrait as devPortrait } from './render/characters'
 import { audioEngine } from './audio/engine'
@@ -53,7 +55,25 @@ function play(view: NonNullable<typeof scene>) {
   const tick = el('#echo i')
   let level = 0
   let ticking = false
+  const unlocked = new Set(achievements.filter((a) => a.earned(s)))
+  const award = el('#award')
+  let awardTimeout = 0
+  function checkAchievements() {
+    const names: string[] = []
+    for (const a of achievements) {
+      if (unlocked.has(a) || !a.earned(s)) continue
+      unlocked.add(a)
+      names.push(a.name)
+    }
+    if (names.length) {
+      award.textContent = names.join(' + ') + ' • +' + names.length * 4 + '% Bus Hype'
+      award.hidden = false
+      clearTimeout(awardTimeout)
+      awardTimeout = window.setTimeout(() => (award.hidden = true), 2200)
+    }
+  }
   const refresh = drawer(s, (reset) => {
+    checkAchievements()
     if (reset) {
       audio.brakes()
       cam = 0
@@ -72,6 +92,11 @@ function play(view: NonNullable<typeof scene>) {
     clearTimeout(timeout)
     timeout = window.setTimeout(() => (message.hidden = true), 1830)
   }
+  const rateLabel = (n: number) => (n < 100 ? String(+n.toFixed(2)) : fmt(n))
+  function updateStop() {
+    label('#stop', (view.trip.boarding ? 'Now • ' : 'Next • ') + stops[view.trip.stop])
+    el('#stop').classList.toggle('boarding-now', view.trip.boarding)
+  }
   function hud() {
     const { click, passive } = rates(s)
     ticking = !!(passive || s.crash || s.frenzy || s.storm || s.surge)
@@ -79,7 +104,7 @@ function play(view: NonNullable<typeof scene>) {
     label('#route', r.line)
     el('#route').style.setProperty('--route', r.color)
     label('#aura', fmt(s.aura))
-    label('#income', '+' + fmt(click) + '/yell · ' + fmt(passive) + ' Aura/sec')
+    label('#income', '+' + rateLabel(click) + '/yell · ' + rateLabel(passive) + ' Aura/sec')
     const db = volume(s)
     level = tier(db)
     label('#db', String(db))
@@ -115,9 +140,7 @@ function play(view: NonNullable<typeof scene>) {
   function flags() {
     buttons.forEach((b) => {
       const key = b.dataset.audio as 'voice' | 'beat' | 'sfx' | 'mute'
-      b.disabled = key === 'voice' && !audio.speech
-      b.setAttribute('aria-pressed', String(!b.disabled && s[key]))
-      if (b.disabled) b.title = 'Speech unavailable in this browser'
+      b.setAttribute('aria-pressed', String(s[key]))
       if (key === 'mute') b.textContent = s.mute ? 'Unmute' : 'Mute all'
     })
   }
@@ -158,7 +181,9 @@ function play(view: NonNullable<typeof scene>) {
       modal(
         'While you were away',
         '+' + fmt(offline) + ' Aura',
-        'Your crew kept it going for ' + Math.floor(seconds / 60) + ' min. The driver has requested a transfer.',
+        'Your crew kept it going for ' +
+          Math.floor(seconds / 60) +
+          ' min. The driver has requested a transfer.',
         'Collect',
       )
     save(s)
@@ -185,6 +210,7 @@ function play(view: NonNullable<typeof scene>) {
   function collect() {
     const event = golden.active
     const cash = bonus(s, event)
+    checkAchievements()
     toast(
       event === 0
         ? '7× AURA FRENZY • ' + s.frenzy + 's'
@@ -204,9 +230,11 @@ function play(view: NonNullable<typeof scene>) {
     const anchor = view.anchor
     cord.style.setProperty('--x', (anchor.visible ? anchor.x * 100 : 50) + '%')
     cord.style.setProperty('--y', (anchor.visible ? anchor.y * 100 : 36) + '%')
-    cord.dataset.bonus = String(event)
-    cord.disabled = event === 2
-    label('#event b', events[event])
+    if (cord.dataset.bonus !== String(event)) {
+      cord.dataset.bonus = String(event)
+      cord.disabled = event === 2
+      label('#event b', events[event])
+    }
     label(
       '#event span',
       event === 0
@@ -233,6 +261,7 @@ function play(view: NonNullable<typeof scene>) {
   function release() {
     if (start < 0) return
     const result = yell(s, lungPower(), Math.random(), echo.tap(performance.now() / 1000))
+    checkAchievements()
     golden.quiet = 0
     chain.classList.remove('ready')
     cancel()
@@ -292,8 +321,8 @@ function play(view: NonNullable<typeof scene>) {
     }
   }
   window.addEventListener('keydown', (e) => {
-    if (title || el<HTMLDialogElement>('dialog').open) return
-    if (e.code === 'Space' && !(e.target instanceof HTMLInputElement)) {
+    if (title || el<HTMLDialogElement>('dialog').open || e.target instanceof HTMLInputElement) return
+    if (e.code === 'Space') {
       e.preventDefault()
       if (!e.repeat) inhale()
     }
@@ -332,11 +361,14 @@ function play(view: NonNullable<typeof scene>) {
     }
     const power = start < 0 ? 0 : lungPower()
     if (power > 0.12) {
-      charge.hidden = false
+      if (charge.hidden) charge.hidden = false
       el('#lungs b').style.left = power * 100 + '%'
       el('#lungs i').style.left = lungs(s) * 100 + '%'
-      el('#lungs span').textContent =
-        power >= lungs(s) && power <= 0.94 ? 'RELEASE!' : power > 0.94 ? 'OUT OF BREATH' : 'INHALE'
+      label(
+        '#lungs span',
+        power >= lungs(s) && power <= 0.94 ? 'RELEASE!' : power > 0.94 ? 'OUT OF BREATH' : 'LUNG OVERCHARGE',
+      )
+      charge.style.setProperty('--tension', String(power ** 2))
     }
     const rhythm = echo.phase(now / 1000)
     if (rhythm.active && charge.hidden) {
@@ -345,10 +377,25 @@ function play(view: NonNullable<typeof scene>) {
       label('#echo span', rhythm.ready ? 'TAP! ' + rhythm.next + '×' : 'Echo ' + rhythm.next + '×')
       tick.style.transform = 'scaleX(' + Math.min(1, rhythm.progress) + ')'
     } else if (!chain.hidden) chain.hidden = true
-    view.frame(Math.min(dt, 0.065), cam, title, power, golden.active, golden.time, rhythm.progress, level)
+    const cue = view.frame(
+      Math.min(dt, 0.065),
+      cam,
+      title,
+      power,
+      golden.active,
+      golden.time,
+      rhythm.active ? rhythm.progress : -1,
+      rhythm.next,
+      level,
+    )
+    if (cue) {
+      updateStop()
+      audio.stop(cue)
+    }
     if (golden.active >= 0 || !cord.hidden) showEvent()
     requestAnimationFrame(frame)
   }
   hud()
+  updateStop()
   requestAnimationFrame(frame)
 }

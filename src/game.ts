@@ -1,3 +1,4 @@
+import { hypePercent } from './data/achievements'
 import { branches, gear, routes, shelf } from './data/economy'
 
 export const saveKey = 'fuhdev.ride.v1'
@@ -21,7 +22,8 @@ export const tiers = [
 export const events = ['Golden Pull-Cord', 'Green St Hype Stop', 'Act casual!']
 export function fresh() {
   return {
-    version: 2,
+    version: 3,
+    mostGenerators: 0,
     echoes: 0,
     bestEcho: 0,
     sneaks: 0,
@@ -61,9 +63,20 @@ export const ready = (s: Ride) => s.route < routes.length - 1 && s.earned >= rou
 export function volume(s: Ride) {
   const equipment = s.owned.reduce((sum, n, i) => sum + Math.log2(1 + n) * gear[i].db, 0)
   return Math.floor(
-    32 + Math.min(18, 3 * Math.log2(1 + s.yells / 4)) + equipment + (s.bought[1] ? 6 : 0) + (s.surge > 0 ? 25 : 0),
+    32 +
+      Math.min(18, 3 * Math.log2(1 + s.yells / 4)) +
+      equipment +
+      (s.bought[1] ? 6 : 0) +
+      (s.surge > 0 ? 25 : 0),
   )
 }
+
+export function recordGear(s: Ride) {
+  const generators = s.owned.reduce((sum, count, i) => (i ? sum + count : sum), 0)
+  s.mostGenerators = Math.max(s.mostGenerators, generators)
+  s.peak = Math.max(s.peak, volume(s))
+}
+const hype = (s: Ride) => 1 + hypePercent(s) / 100
 
 function multiplier(s: Ride, i: number) {
   return (s.bought[i + 5] ? 2 : 1) * (s.bought[i + 15] ? 2 : 1) * (s.bought[i + 25] ? 2 : 1)
@@ -77,7 +90,7 @@ function busBoost(s: Ride) {
   return (teal === 2 ? 2 : 1) * (gold === 2 ? 2 : 1) * (express === 2 ? 3 : 1) * (s.bought[38] ? 2 : 1)
 }
 export function gearOutput(s: Ride, i: number) {
-  return (gear[i].rate || 2) * multiplier(s, i) * clout(s) * (i ? busBoost(s) : clickBoost(s))
+  return (gear[i].rate || 2) * multiplier(s, i) * clout(s) * hype(s) * (i ? busBoost(s) : clickBoost(s))
 }
 function production(s: Ride) {
   return s.owned.reduce((sum, n, i) => sum + gear[i].rate * n * multiplier(s, i), 0) * clout(s) * busBoost(s)
@@ -87,7 +100,9 @@ export function rates(s: Ride) {
   const passive = production(s) * boost
   const hands = (1 + 2 * s.owned[0] * multiplier(s, 0)) * clout(s)
   const link = (s.bought[2] ? 0.12 : 0) + (s.bought[4] ? 0.38 : 0) + (s.bought[37] ? 0.5 : 0)
-  return { passive, click: Math.floor((hands * boost + passive * link) * clickBoost(s) * (s.storm ? 5 : 1)) }
+  const click = Math.floor((hands * boost + passive * link) * clickBoost(s) * (s.storm ? 5 : 1))
+  const bonus = hype(s)
+  return { passive: passive * bonus, click: click * bonus }
 }
 
 function earn(s: Ride, amount: number) {
@@ -97,7 +112,7 @@ function earn(s: Ride, amount: number) {
 }
 
 export function advance(s: Ride, seconds: number) {
-  earn(s, production(s) * (seconds + 6 * Math.min(seconds, s.frenzy)))
+  earn(s, production(s) * hype(s) * (seconds + 6 * Math.min(seconds, s.frenzy)))
   s.frenzy = Math.max(0, s.frenzy - seconds)
   s.surge = Math.max(0, s.surge - seconds)
   s.storm = Math.max(0, s.storm - seconds)
@@ -114,7 +129,7 @@ export function buy(s: Ride, i: number, upgrade = false) {
   s.aura -= price
   if (upgrade) s.bought[i] = true
   else s.owned[i]++
-  s.peak = Math.max(s.peak, volume(s))
+  recordGear(s)
   return true
 }
 export function transfer(s: Ride) {
@@ -132,13 +147,14 @@ export function stamp(s: Ride, line: number, choice: number) {
 }
 
 export function bonus(s: Ride, which: number) {
-  s.gold++
   if (which === 0) {
+    s.gold++
     s.frenzy = s.perks[2] === 2 ? 40 : 20
     return 0
   }
   const { passive, click } = rates(s)
   const cash = which === 1 ? 45 * passive + 30 * click : Math.max(30 * click, Math.ceil(s.aura * 0.15))
+  s.gold++
   if (which === 1) s.storm = 12
   else s.sneaks++
   earn(s, cash)
@@ -180,16 +196,21 @@ export function echoWindow(s: Ride) {
   const chain = [1, 2, 3, 5]
   let index = 0
   let started = -2
+  const window = { progress: 0, active: false, ready: false, next: 2 }
   function phase(now: number) {
     const elapsed = now - started
     const progress = elapsed / bounceTime
     const active = elapsed <= bounceTime + (s.bought[35] ? 0.36 : 0.24) + (s.owned[7] ? 0.08 : 0)
-    return { progress, active, ready: active && progress >= 1, next: chain[Math.min(index + 1, 3)] }
+    window.progress = progress
+    window.active = active
+    window.ready = active && progress >= 1
+    window.next = chain[Math.min(index + 1, 3)]
+    return window
   }
   return {
     phase,
     tap(now: number) {
-      const window = phase(now)
+      phase(now)
       if (window.active && !window.ready) return 1
       index = window.ready ? Math.min(3, index + 1) : 0
       started = now

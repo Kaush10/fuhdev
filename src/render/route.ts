@@ -1,0 +1,44 @@
+export const stops = [
+  'GREEN & WRIGHT',
+  'ILLINI UNION',
+  'ALMA MATER',
+  'COUNTY MARKET',
+  'TRANSIT PLAZA',
+  'ISR',
+  'ARC',
+  'CAMPUS TOWN',
+]
+export const spacing = 40
+export type Cue = 'bell' | 'doors' | 'engine'
+
+// Two seconds each to accelerate, brake and board, with six seconds at cruise.
+export function journey() {
+  let elapsed = 3
+  const trip = {
+    stop: 0,
+    distance: 10,
+    speed: 1,
+    dip: 0,
+    doors: 0,
+    boarding: false,
+    step(dt: number): Cue | undefined {
+      const last = elapsed % 12
+      elapsed += dt
+      const time = elapsed % 12
+      const leg = Math.floor(elapsed / 12)
+      const toStop = Math.max(0, 10 - time)
+      const travelled = time < 2 ? 1.25 * time ** 2 : time < 8 ? 5 * (time - 1) : spacing - 1.25 * toStop ** 2
+      trip.stop = leg % stops.length
+      trip.distance = leg * spacing + travelled
+      trip.speed = Math.min(1, time / 2, toStop / 2)
+      trip.boarding = time >= 10
+      trip.dip = time < 2 ? -Math.sin((time * Math.PI) / 2) * 0.45 : Math.max(0, 1 - Math.abs(time - 10)) ** 2
+      trip.doors = Math.max(0, Math.min(1, (time - 10) * 3, (12 - time) * 3))
+      if (time < last) return 'engine'
+      if (last < 10 && trip.boarding) return 'doors'
+      if (last < 8 && time >= 8) return 'bell'
+    },
+  }
+  return trip
+}
+export type Trip = ReturnType<typeof journey>

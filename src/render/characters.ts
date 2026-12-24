@@ -386,12 +386,16 @@ export function characters(bus: T.Group, scene: T.Scene) {
     [-1.22, 0, 1.36],
     [1.22, 0, 1.35],
   ]
+  const frontRow = group(bus)
+  let rearLimbs = 0
   const rides = roster.map((r, i) => {
     const [x, y, z] = positions[i]
     const front = i >= 7,
       dev = i === 0,
       tall = i === 2
-    const base = group(bus, x, y, z)
+    if (i === 7) rearLimbs = limbs.blocks.length
+    const parent = front ? frontRow : bus
+    const base = group(parent, x, y, z)
     base.rotation.y = front ? Math.PI + Math.sign(x) * (i < 9 ? 0.883 : 0.589) : -x * 0.101
     if (i === 1 || i === 3) base.scale.setScalar(0.944)
     if (front) base.scale.setScalar(i === 9 ? 0.855 : i === 8 ? 0.963 : 0.919)
@@ -405,15 +409,16 @@ export function characters(bus: T.Group, scene: T.Scene) {
     box(body, tint(top, 0.62), 0, h - 0.023, 0.01, 0.461, 0.093, 0.467)
     if (r.print === 'hood') box(body, tint(top, 0.81), 0, h - 0.061, -0.245, 0.797, 0.253, 0.356)
     shirt(body, r, h)
+    const legs = group(parent, x, y, z)
     for (const side of [-1, 1]) {
       box(body, tint(top, 0.83), side * 0.28, 0.148, 0.236, 0.109, 0.032, 0.014, false, side * 0.472)
-      box(base, pants, side * 0.209, 0.626, 0.243, 0.353, 0.307, 0.862)
-      box(base, pants, side * 0.209, 0.393, 0.529, 0.324, 0.593, 0.307)
-      box(base, tint(pants, 1.36), side * 0.209, 0.488, 0.689, 0.26, 0.064, 0.016)
-      box(base, tint(pants, 0.68), side * 0.209, 0.245, 0.532, 0.333, 0.077, 0.329)
-      box(base, 0xfdf2d7, side * 0.21, 0.13, 0.619, 0.355, 0.207, 0.552)
-      box(base, 0x253354, side * 0.21, 0.058, 0.619, 0.359, 0.048, 0.561)
-      box(base, i % 2 ? 0xff5823 : 0x2366a4, side * 0.21, 0.136, 0.899, 0.146, 0.039, 0.015)
+      box(legs, pants, side * 0.209, 0.626, 0.243, 0.353, 0.307, 0.862)
+      box(legs, pants, side * 0.209, 0.393, 0.529, 0.324, 0.593, 0.307)
+      box(legs, tint(pants, 1.36), side * 0.209, 0.488, 0.689, 0.26, 0.064, 0.016)
+      box(legs, tint(pants, 0.68), side * 0.209, 0.245, 0.532, 0.333, 0.077, 0.329)
+      box(legs, 0xfdf2d7, side * 0.21, 0.13, 0.619, 0.355, 0.207, 0.552)
+      box(legs, 0x253354, side * 0.21, 0.058, 0.619, 0.359, 0.048, 0.561)
+      box(legs, i % 2 ? 0xff5823 : 0x2366a4, side * 0.21, 0.136, 0.899, 0.146, 0.039, 0.015)
     }
     if (front) {
       const bag = [0x82243c, 0x124191, 0x25243c, 0x1e3457][i - 7]
@@ -422,11 +427,18 @@ export function characters(bus: T.Group, scene: T.Scene) {
       box(body, 0xf6ae36, 0.062, 0.399, -0.584, 0.381, 0.025, 0.029)
       box(body, 0xf8d159, 0.209, 0.353, -0.599, 0.043, 0.115, 0.027)
       for (const side of [-1, 1]) box(body, bag, side * 0.26, h - 0.19, 0, 0.096, 0.44, 0.529)
-      if (i === 9) for (let j = 0; j < 4; j++) box(body, 0x30234c, 0, j * 0.18 + 0.104, 0, 0.776, 0.158, 0.566)
+      if (i === 9)
+        for (let j = 0; j < 4; j++) box(body, 0x30234c, 0, j * 0.18 + 0.104, 0, 0.776, 0.158, 0.566)
       if (i === 8)
         for (const d of [-1, 1])
           box(body, 0xffc943, d * 0.063, 0.297, -0.598, 0.092, 0.202, 0.022, true, d * 0.573)
     }
+    // Feet and legs are stationary on the seat. Batch them by camera visibility.
+    legs.rotation.copy(base.rotation)
+    legs.scale.copy(base.scale)
+    weld(legs)
+    base.updateMatrix()
+    base.matrixAutoUpdate = false
     const neck = h + (tall ? 0.507 : 0.462)
     const head = group(body, 0, neck, 0.035)
     box(head, r.skin, 0, 0.014, 0, 0.785, 0.729, 0.718)
@@ -452,17 +464,20 @@ export function characters(bus: T.Group, scene: T.Scene) {
     const map = panel(head, sheet, 0.786, 0.783, 0, 0, 0.389).material.map!
     map.repeat.set(1 / faces.length, 0.25)
     const arms = [-1, 1].map((side) => arm(limbs.add, body, r, side, h, width))
-    return (t: number, s: Ride, phase: number, level: number, hit: number, inhale: number) => {
+    return (t: number, s: Ride, phase: number, level: number, hit: number, inhale: number, mega: number) => {
       const crash = phase === 5,
         beat = Math.sin(t * 12 + i * 1.71)
       const answer =
-        front && (hit > 0.112 || (i === 8 && s.owned[1] > 0 && beat > 0.29) || (s.owned[6] > 0 && beat > 0.01))
+        front &&
+        (hit > 0.112 || (i === 8 && s.owned[1] > 0 && beat > 0.29) || (s.owned[6] > 0 && beat > 0.01))
       const laugh =
-        !dev && !front && (crash || phase >= 3 || (level >= 2 && Math.sin(t * 3.4 + i) > 1.04 - level * 0.36))
-      const bend = tall && crash ? Math.sin(Math.PI * (1 - s.crash / 2.4)) : 0
+        !dev &&
+        !front &&
+        (crash || mega > 0.09 || phase >= 3 || (level >= 2 && Math.sin(t * 3.4 + i) > 1.04 - level * 0.36))
+      const bend = tall ? Math.max(mega, crash ? Math.sin(Math.PI * (1 - s.crash / 2.4)) : 0) : 0
       const shake = laugh || answer || crash ? 0.053 + level * 0.007 : 0.009
       const sway = Math.sin(t * 2.4 + i)
-      const sink = dev && phase === 4
+      const sink = dev && (phase === 4 || mega > 0.1)
       body.position.y = 0.71 + Math.abs(beat) * shake + (dev && crash ? 0.191 : sink ? -0.212 : 0)
       body.rotation.z = sway * (shake + 0.017) + beat * shake * 0.52
       body.rotation.x = front
@@ -504,9 +519,11 @@ export function characters(bus: T.Group, scene: T.Scene) {
           : -x * (laugh ? 0.208 : 0.056) + 0.114 * sway
       const look = dev ? phase === 1 : !front && sway >= 0.09
       const expression: Expression = dev
-        ? hit > 0.716 && phase < 3
-          ? 'wide'
-          : devFaces[phase]
+        ? sink && !crash
+          ? 'cringe'
+          : hit > 0.716 && phase < 3
+            ? 'wide'
+            : devFaces[phase]
         : answer
           ? 'shout'
           : laugh
@@ -521,12 +538,14 @@ export function characters(bus: T.Group, scene: T.Scene) {
       map.offset.set(faces.indexOf(expression) / faces.length, (3 - row) * 0.25)
       jaw.visible = expression === 'laugh' || expression === 'shout'
       jaw.scale.y = 1.02 + beat * 0.263
-      arms.forEach((move) => move(t, s, phase, answer, laugh, beat, hit))
+      for (const move of arms) move(t, s, phase, answer, laugh, beat, hit)
     }
   })
-  limbs.mount(scene)
-  return (t: number, s: Ride, level: number, hit: number, inhale: number) => {
+  const hands = limbs.mount(scene)
+  return (t: number, s: Ride, level: number, hit: number, inhale: number, mega: number, close: boolean) => {
+    hands.count = close ? rearLimbs : limbs.blocks.length
+    frontRow.visible = !close
     const phase = mood(s)
-    for (const animate of rides) animate(t, s, phase, level, hit, inhale)
+    for (let i = 0; i < (close ? 7 : rides.length); i++) rides[i](t, s, phase, level, hit, inhale, mega)
   }
 }

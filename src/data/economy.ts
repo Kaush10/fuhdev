@@ -9,7 +9,7 @@ export const routes = [
     light: 0xff82a8,
     night: 0.45,
   },
-  { line: '10 GOLD', name: 'Rush Hour', cost: 12e6, color: '#ffdb45', sky: 0x87cdfa, light: 0xffec99, night: 0.1 },
+  { line: '10 GOLD', name: 'Twilight', cost: 12e6, color: '#ffdb45', sky: 0xffac8b, light: 0xffec99, night: 0.1 },
   {
     line: '50 GREEN',
     name: 'Midnight rain',
@@ -21,7 +21,7 @@ export const routes = [
   },
   {
     line: '1 YELLOW',
-    name: 'Golden hour',
+    name: 'Electric overdrive',
     cost: 1e12,
     color: '#ffed70',
     sky: 0xffce4d,
