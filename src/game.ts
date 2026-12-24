@@ -1,7 +1,14 @@
-import { gear, routes, shelf } from './data/economy'
+import { branches, gear, routes, shelf } from './data/economy'
 
 export const saveKey = 'fuhdev.ride.v1'
-export const moods = ['Unbothered', 'Side-Eye', 'Fake Scrolling Phone', 'Friends Dying Laughing', 'CRASH OUT!']
+export const moods = [
+  'Unbothered',
+  'Side-Eye',
+  'Fake Scrolling Phone',
+  'Covering Ears',
+  'Sinking Into Seat',
+  'FULL CRASH OUT',
+]
 export const tiers = [
   'Front-Seat Murmur',
   'Caught His Attention',
@@ -9,11 +16,17 @@ export const tiers = [
   'Window Wrecker',
   'Suspension Damage',
   'Orbital Violation',
+  'Heard in Urbana',
 ]
-export const events = ['Golden Pull-Cord', 'Green St Crowd', 'Mirror Side-Eye']
-export const cheers = ['7× AURA • 15s', '+25 dB • 20s', 'ACT CASUAL!']
+export const events = ['Golden Pull-Cord', 'Green St Hype Stop', 'Act casual!']
 export function fresh() {
   return {
+    version: 2,
+    echoes: 0,
+    bestEcho: 0,
+    sneaks: 0,
+    perks: branches.map(() => 0),
+    levels: [80, 80, 65],
     aura: 0,
     earned: 0,
     total: 0,
@@ -28,6 +41,7 @@ export function fresh() {
     damage: 0,
     frenzy: 0,
     surge: 0,
+    storm: 0,
     crash: 0,
     saved: Date.now(),
     voice: true,
@@ -40,8 +54,8 @@ export function fresh() {
 export type Ride = ReturnType<typeof fresh>
 export const clout = (s: Ride) => 4 ** s.route
 export const cost = (s: Ride, i: number) => Math.ceil(gear[i].cost * 1.16 ** s.owned[i])
-export const tier = (db: number) => [55, 75, 95, 115, 150].filter((t) => db >= t).length
-export const mood = (s: Ride) => (s.crash ? 4 : Math.floor(s.damage / 25))
+export const tier = (db: number) => [55, 75, 95, 120, 150, 180].filter((t) => db >= t).length
+export const mood = (s: Ride) => (s.crash ? 5 : Math.floor(s.damage / 20))
 export const ready = (s: Ride) => s.route < routes.length - 1 && s.earned >= routes[s.route + 1].cost
 
 export function volume(s: Ride) {
@@ -51,18 +65,29 @@ export function volume(s: Ride) {
   )
 }
 
-export function multiplier(s: Ride, i: number) {
-  return 2 ** [5, 15, 25].filter((offset) => s.bought[i + offset]).length
+function multiplier(s: Ride, i: number) {
+  return (s.bought[i + 5] ? 2 : 1) * (s.bought[i + 15] ? 2 : 1) * (s.bought[i + 25] ? 2 : 1)
+}
+function clickBoost(s: Ride) {
+  const [teal, , , express] = s.perks
+  return (teal === 1 ? 2 : 1) * (express === 1 ? 3 : 1) * (s.bought[0] ? 2 : 1) * (s.bought[1] ? 2 : 1)
+}
+function busBoost(s: Ride) {
+  const [teal, gold, , express] = s.perks
+  return (teal === 2 ? 2 : 1) * (gold === 2 ? 2 : 1) * (express === 2 ? 3 : 1) * (s.bought[38] ? 2 : 1)
+}
+export function gearOutput(s: Ride, i: number) {
+  return (gear[i].rate || 2) * multiplier(s, i) * clout(s) * (i ? busBoost(s) : clickBoost(s))
+}
+function production(s: Ride) {
+  return s.owned.reduce((sum, n, i) => sum + gear[i].rate * n * multiplier(s, i), 0) * clout(s) * busBoost(s)
 }
 export function rates(s: Ride) {
-  const boost = clout(s) * (s.frenzy > 0 ? 7 : 1)
-  const passive = s.owned.reduce((sum, n, i) => sum + gear[i].rate * n * multiplier(s, i), 0) * boost
-  const hands = 1 + 2 * s.owned[0] * multiplier(s, 0)
-  const link = (s.bought[2] ? 0.12 : 0) + (s.bought[4] ? 0.38 : 0)
-  return {
-    passive,
-    click: Math.floor((hands * boost + passive * link) * (s.bought[0] ? 2 : 1) * (s.bought[1] ? 2 : 1)),
-  }
+  const boost = s.frenzy ? 7 : 1
+  const passive = production(s) * boost
+  const hands = (1 + 2 * s.owned[0] * multiplier(s, 0)) * clout(s)
+  const link = (s.bought[2] ? 0.12 : 0) + (s.bought[4] ? 0.38 : 0) + (s.bought[37] ? 0.5 : 0)
+  return { passive, click: Math.floor((hands * boost + passive * link) * clickBoost(s) * (s.storm ? 5 : 1)) }
 }
 
 function earn(s: Ride, amount: number) {
@@ -72,11 +97,10 @@ function earn(s: Ride, amount: number) {
 }
 
 export function advance(s: Ride, seconds: number) {
-  const { passive } = rates(s)
-  const extra = seconds > s.frenzy && s.frenzy ? ((seconds - s.frenzy) * 6) / 7 : 0
-  earn(s, passive * (seconds - extra))
+  earn(s, production(s) * (seconds + 6 * Math.min(seconds, s.frenzy)))
   s.frenzy = Math.max(0, s.frenzy - seconds)
   s.surge = Math.max(0, s.surge - seconds)
+  s.storm = Math.max(0, s.storm - seconds)
   s.crash = Math.max(0, s.crash - seconds)
 }
 
@@ -98,23 +122,84 @@ export function transfer(s: Ride) {
   s.route++
   s.owned.fill(0)
   s.bought.fill(false)
-  s.earned = s.aura = s.damage = s.surge = s.frenzy = s.crash = 0
+  s.earned = s.aura = s.damage = s.surge = s.storm = s.frenzy = s.crash = 0
   return true
 }
+export function stamp(s: Ride, line: number, choice: number) {
+  if (line >= s.route || s.perks[line]) return false
+  s.perks[line] = choice
+  return true
+}
+
 export function bonus(s: Ride, which: number) {
   s.gold++
-  if (which === 0) s.frenzy = 15
-  if (which === 1) s.surge = 20
-  s.peak = Math.max(s.peak, volume(s))
-  if (which !== 2) return 0
+  if (which === 0) {
+    s.frenzy = s.perks[2] === 2 ? 40 : 20
+    return 0
+  }
   const { passive, click } = rates(s)
-  const cash = 45 * passive + 30 * click
+  const cash = which === 1 ? 45 * passive + 30 * click : Math.max(30 * click, Math.ceil(s.aura * 0.15))
+  if (which === 1) s.storm = 12
+  else s.sneaks++
   earn(s, cash)
   return cash
 }
 
+export function goldenEvents(first: number) {
+  let next = first % events.length
+  const bus = {
+    active: -1,
+    time: 18,
+    quiet: 0,
+    end() {
+      bus.active = -1
+      bus.time = 29 + Math.random() * 12
+      bus.quiet = 0
+    },
+    step(seconds: number, holding: boolean) {
+      bus.time -= seconds
+      if (bus.time <= 0) {
+        if (bus.active >= 0) bus.end()
+        else {
+          bus.active = next
+          next = (next + 1) % events.length
+          bus.time = 12
+        }
+      } else if (bus.active === 2) {
+        bus.quiet = holding ? 0 : bus.quiet + seconds
+        return bus.quiet >= 1.5
+      }
+      return false
+    },
+  }
+  return bus
+}
+
+export const bounceTime = 0.64
+export function echoWindow(s: Ride) {
+  const chain = [1, 2, 3, 5]
+  let index = 0
+  let started = -2
+  function phase(now: number) {
+    const elapsed = now - started
+    const progress = elapsed / bounceTime
+    const active = elapsed <= bounceTime + (s.bought[35] ? 0.36 : 0.24) + (s.owned[7] ? 0.08 : 0)
+    return { progress, active, ready: active && progress >= 1, next: chain[Math.min(index + 1, 3)] }
+  }
+  return {
+    phase,
+    tap(now: number) {
+      const window = phase(now)
+      if (window.active && !window.ready) return 1
+      index = window.ready ? Math.min(3, index + 1) : 0
+      started = now
+      return chain[index]
+    },
+  }
+}
+
 export const lungs = (s: Ride) => (s.bought[3] ? 0.54 : 0.72)
-export function yell(s: Ride, charge: number, roll = Math.random()) {
+export function yell(s: Ride, charge: number, roll = Math.random(), echo = 1) {
   const { click, passive } = rates(s)
   const mega = charge >= lungs(s) && charge <= 0.94
   const crit = roll < Math.min(0.3, s.owned[3] * 0.02)
@@ -127,7 +212,12 @@ export function yell(s: Ride, charge: number, roll = Math.random()) {
   if (mega) s.megas++
   const db = volume(s)
   s.peak = Math.max(s.peak, db)
-  const gain = click * power
+  if (echo > 1) {
+    s.echoes++
+    s.bestEcho = Math.max(s.bestEcho, echo)
+  }
+  const chainPower = echo > 1 ? echo * (s.bought[36] ? 2 : 1) * (s.perks[2] === 1 ? 2 : 1) : 1
+  const gain = click * power * chainPower * (mega && s.perks[1] === 1 ? 2 : 1)
   earn(s, gain)
   let jackpot = 0
   if (!s.crash) {
@@ -140,5 +230,5 @@ export function yell(s: Ride, charge: number, roll = Math.random()) {
       earn(s, jackpot)
     }
   }
-  return { db, gain, mega, power, jackpot }
+  return { db, gain, mega, power, jackpot, echo }
 }

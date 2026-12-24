@@ -11,8 +11,13 @@ export function load(raw: string | null, now: number) {
   } catch {
     return empty
   }
+  if (s && s.version === undefined && Array.isArray(s.bought) && s.bought.length === 35) {
+    // v1 used the same storage key. Keep the purchase indices and any running dB boost.
+    s = { ...blank, ...s, bought: s.bought.concat(blank.bought.slice(35)) }
+  }
   if (
     !s ||
+    s.version !== 2 ||
     !Object.entries(blank).every(([k, value]) => {
       const field = s[k as keyof Ride]
       if (Array.isArray(value)) {
@@ -20,7 +25,13 @@ export function load(raw: string | null, now: number) {
           Array.isArray(field) &&
           field.length === value.length &&
           field.every((n) =>
-            k === 'owned' ? typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 : typeof n === 'boolean',
+            k === 'perks'
+              ? n === 0 || n === 1 || n === 2
+              : k === 'levels'
+                ? typeof n === 'number' && n >= 0 && n <= 100
+                : k === 'owned'
+                  ? typeof n === 'number' && Number.isSafeInteger(n) && n >= 0
+                  : typeof n === 'boolean',
           )
         )
       }

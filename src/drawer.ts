@@ -1,5 +1,5 @@
-import { fmt, gear, routes, shelf } from './data/economy'
-import { buy, clout, cost, multiplier, ready, transfer, unlocked, type Ride } from './game'
+import { branches, fmt, gear, routes, shelf } from './data/economy'
+import { buy, clout, cost, gearOutput, ready, stamp, transfer, unlocked, type Ride } from './game'
 
 export const el = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
 export function label(selector: string, value: string) {
@@ -26,10 +26,26 @@ export function drawer(s: Ride, purchase: (reset: boolean) => void) {
     items = el('#items')
   const tabs = Array.from(document.querySelectorAll('nav button'))
   let tab = 0
-  const row = (name: string, value: string) => '<div class="row"><span>' + name + '</span><b>' + value + '</b></div>'
+  const row = (name: string, value: string) =>
+    '<div class="row"><span>' + name + '</span><b>' + value + '</b></div>'
   let unlocks = 0,
     canTransfer = false
   const count = () => shelf.filter((_, i) => unlocked(s, i)).length
+  function perkRow(line: number) {
+    const chosen = s.perks[line]
+    const options = branches[line]
+    if (chosen) return row('✓ ' + options[(chosen - 1) * 2], options[chosen * 2 - 1])
+    return (
+      '<div class="stamps">' +
+      [1, 2]
+        .map(
+          (n) =>
+            `<button data-line="${line}" data-choice="${n}">${options[n * 2 - 2]}<small>${options[n * 2 - 1]}</small></button>`,
+        )
+        .join('') +
+      '</div>'
+    )
+  }
   function render() {
     if (tab === 1) unlocks = count()
     if (tab === 2) canTransfer = ready(s)
@@ -38,8 +54,10 @@ export function drawer(s: Ride, purchase: (reset: boolean) => void) {
     if (tab === 0) {
       items.innerHTML = gear
         .map((g, i) => {
-          const amount = (g.rate || 2) * multiplier(s, i) * clout(s)
-          return `<button data-id="${i}"><span>${g.name}</span><strong>${s.owned[i]}</strong>
+          const amount = gearOutput(s, i)
+          const goal = [5, 15, 30].find((n) => n > s.owned[i])
+          const progress = goal ? `<i style="width:${(s.owned[i] / goal) * 100}%"></i>` : ''
+          return `<button data-id="${i}">${progress}<span>${g.name}</span><strong>${s.owned[i]}</strong>
         <small>+${fmt(amount)} /${i ? 'sec' : 'yell'}${i ? ' · ' + g.perk : ' · +base dB'}</small><b>${fmt(cost(s, i))} ⚡</b></button>`
         })
         .join('')
@@ -55,13 +73,14 @@ export function drawer(s: Ride, purchase: (reset: boolean) => void) {
           .join('')
     } else if (tab === 2) {
       items.innerHTML =
-        '<p>Trade this ride’s gear and Aura for permanent Transit Clout. Each new line pays 4× more.</p>' +
+        '<p>Transfer for 4× earnings and stamp one permanent perk per new line. Keep your stats and earlier stamps.</p>' +
         row('This ride', '<span id="progress">' + fmt(s.earned) + ' Aura</span>') +
         routes
           .map(
             (r, i) =>
-              `<button data-id="${i}" class="${s.route === i ? 'route' : ''}"><span style="color:${r.color}">${r.line}</span><strong>${4 ** i}×</strong>
-          <small>${r.name}</small><b>${s.route === i ? 'Riding' : i < s.route ? 'Complete' : i === s.route + 1 && ready(s) ? 'Transfer →' : fmt(r.cost) + ' Aura'}</b></button>`,
+              `<button data-id="${i}" class="${s.route === i ? 'route' : ''}"><span style="color:${r.color}">${r.line}${i === 4 ? ' AURA EXPRESS' : i === 3 ? ' NIGHT' : ''}</span><strong>${4 ** i}×</strong>
+          <small>${r.name}</small><b>${s.route === i ? 'Riding' : i < s.route ? 'Complete' : i === s.route + 1 && ready(s) ? 'Transfer →' : fmt(r.cost) + ' Aura'}</b></button>
+          ${i > 0 && i <= s.route ? perkRow(i - 1) : ''}`,
           )
           .join('')
     } else {
@@ -71,6 +90,9 @@ export function drawer(s: Ride, purchase: (reset: boolean) => void) {
         row('Peak volume', s.peak + ' dB') +
         row('Yells', fmt(s.yells)) +
         row('Mega echoes', fmt(s.megas)) +
+        row('Timed echoes', fmt(s.echoes)) +
+        row('Best chain', s.bestEcho ? s.bestEcho + '×' : '—') +
+        row('Sneak jackpots', fmt(s.sneaks)) +
         row('Crash outs', fmt(s.crashes)) +
         row('Golden events', fmt(s.gold)) +
         '<h3>Achievements</h3>' +
@@ -80,6 +102,9 @@ export function drawer(s: Ride, purchase: (reset: boolean) => void) {
           ['Read receipts off', s.crashes > 0, 'Break composure'],
           ['Public nuisance', s.peak >= 90, 'Reach 90 dB'],
           ['Bus is levitating', s.peak >= 150, 'Reach 150 dB'],
+          ['Glass half full', s.bestEcho === 5, 'Chain a 5× echo'],
+          ['Wasn’t me', s.sneaks > 0, 'Act casual'],
+          ['Next stop, space', s.peak >= 180, 'Reach 180 dB'],
           ['Frequent rider', s.route === 4, 'Ride all 5 lines'],
         ]
           .map(([name, done, goal]) => row(String(name), done ? '✓' : String(goal)))
@@ -89,11 +114,18 @@ export function drawer(s: Ride, purchase: (reset: boolean) => void) {
     refresh()
   }
   function refresh() {
-    label('#shop em', ready(s) ? '!' : gear.some((_, i) => cost(s, i) <= s.aura) ? '+' : '')
+    label(
+      '#shop em',
+      ready(s) || s.perks.slice(0, s.route).includes(0)
+        ? '!'
+        : gear.some((_, i) => cost(s, i) <= s.aura)
+          ? '+'
+          : '',
+    )
     if (pane.hidden) return
     label('#bar strong', fmt(s.aura))
     if (tab === 2) label('#progress', fmt(s.earned) + ' Aura')
-    items.querySelectorAll('button').forEach((b) => {
+    items.querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => {
       const i = Number(b.dataset.id)
       b.disabled =
         tab === 0
@@ -111,6 +143,22 @@ export function drawer(s: Ride, purchase: (reset: boolean) => void) {
   items.onclick = (e) => {
     const item = (e.target as Element).closest('button')
     if (!item) return
+    if (item.dataset.choice) {
+      const line = Number(item.dataset.line),
+        choice = Number(item.dataset.choice)
+      modal(
+        'Stamp your pass',
+        branches[line][choice * 2 - 2],
+        branches[line][choice * 2 - 1] + '. Your choice for ' + routes[line + 1].line + ' is permanent.',
+        'Stamp pass',
+        () => {
+          stamp(s, line, choice)
+          purchase(false)
+          render()
+        },
+      )
+      return
+    }
     const i = Number(item.dataset.id)
     if (tab === 2) {
       modal(
@@ -121,8 +169,8 @@ export function drawer(s: Ride, purchase: (reset: boolean) => void) {
         () => {
           transfer(s)
           purchase(true)
-          toggle()
-          tab = 0
+          render()
+          items.querySelector('.stamps')?.scrollIntoView({ block: 'nearest' })
         },
       )
     } else if (buy(s, i, tab === 1)) {

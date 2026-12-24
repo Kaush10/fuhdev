@@ -1,20 +1,25 @@
 import { tier, type Ride } from '../game'
 
 export function audioEngine(s: Ride) {
-  const speech = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window ? window.speechSynthesis : null
+  const speech =
+    'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window ? window.speechSynthesis : null
   let ctx: AudioContext
   let main: GainNode, effects: GainNode, music: GainNode, echo: GainNode
   let filter: BiquadFilterNode, noise: AudioBuffer
-  let lastTalk = -1
+  let lastTalk = -1,
+    lastCrowd = -1
+  let crowd: AudioBuffer
+  let bass: BiquadFilterNode
 
   function mix(level: number) {
-    if (speech && (!s.voice || s.mute)) speech.cancel()
+    if (speech && (!s.voice || s.mute || !s.levels[0])) speech.cancel()
     if (!ctx) return
     const now = ctx.currentTime
     main.gain.setTargetAtTime(s.mute ? 0 : 0.61, now, 0.01)
-    effects.gain.setTargetAtTime(s.sfx ? 1 : 0, now, 0.01)
-    music.gain.setTargetAtTime(s.beat ? 0.19 + level * 0.026 : 0, now, 0.05)
+    effects.gain.setTargetAtTime(s.sfx ? s.levels[1] / 80 : 0, now, 0.01)
+    music.gain.setTargetAtTime(s.beat ? ((0.19 + level * 0.026) * s.levels[2]) / 65 : 0, now, 0.05)
     filter.frequency.setTargetAtTime(950 + level * 1850 + s.owned[2] * 380, now, 0.15)
+    bass.gain.setTargetAtTime(level * 1.3 + (s.owned[4] ? 4 : 0), now, 0.05)
     echo.gain.setTargetAtTime(level ? 0.12 + level * 0.042 : 0, now, 0.01)
   }
   async function unlock(level: number) {
@@ -27,7 +32,10 @@ export function audioEngine(s: Ride) {
       main = ctx.createGain()
       main.connect(ctx.createDynamicsCompressor()).connect(ctx.destination)
       effects = ctx.createGain()
-      effects.connect(main)
+      bass = ctx.createBiquadFilter()
+      bass.type = 'lowshelf'
+      bass.frequency.value = 155
+      effects.connect(bass).connect(main)
       const delay = ctx.createDelay()
       delay.delayTime.value = 0.137
       echo = ctx.createGain()
@@ -40,6 +48,8 @@ export function audioEngine(s: Ride) {
       for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1
       mix(level)
       await ctx.resume()
+      const { default: response } = await import('./crowd.mp3')
+      crowd = await ctx.decodeAudioData(await (await fetch(response)).arrayBuffer())
       const { default: track } = await import('./transfer.mp3')
       const loop = ctx.createBufferSource()
       loop.buffer = await ctx.decodeAudioData(await (await fetch(track)).arrayBuffer())
@@ -47,7 +57,7 @@ export function audioEngine(s: Ride) {
       loop.connect(filter)
       loop.start()
     } catch {
-      s.beat = false
+      return
     }
   }
   function sound(
@@ -86,16 +96,20 @@ export function audioEngine(s: Ride) {
     source.start(t)
     source.stop(t + duration)
   }
-  function shout(db: number, mega: boolean) {
+  function shout(db: number, mega: boolean, echo: number) {
     const level = tier(db)
     mix(level)
-    const power = (0.055 + level * 0.055) * (mega ? 1.35 : 1)
+    const power = (0.087 + level * 0.048) * (mega ? 1.35 : 1) * (echo > 1 ? 1.18 : 1)
     const span = mega ? 0.34 : 0.18
     sound(0, 0, 0.13, power, 0, 'noise', 3700)
     for (const [j, formant] of [830, 370, 670].entries()) {
       sound(212 + Math.random() * 34, 144, span * 1.53, power, j * span, 'sawtooth', formant)
     }
-    if (level >= 2 || mega) sound(111, 34, 0.46, power * 1.48)
+    sound(128 + level * 4, level >= 2 ? 34 : 71, 0.236 + 0.036 * level, power * (mega ? 1.84 : 1.32))
+    if (level >= 1 || echo > 1) {
+      for (let i = 0; i < level + 1; i++)
+        sound(0, 0, 0.089, power * 0.58, 0.089 + i * 0.037, 'noise', i % 2 ? 736 : 249)
+    }
     if (level >= 2 || s.owned[1]) {
       for (let i = 0; i < level + 1; i++) {
         sound(
@@ -110,12 +124,22 @@ export function audioEngine(s: Ride) {
       }
     }
     const now = performance.now() / 1000
-    if (speech && s.voice && !s.mute && (mega || now - lastTalk > 0.74)) {
+    if (crowd && s.sfx && !s.mute && (level >= 2 || mega || s.owned[1] || echo > 1) && now - lastCrowd > 1.09) {
+      lastCrowd = now
+      const response = ctx.createBufferSource()
+      const send = ctx.createGain()
+      send.gain.value = 0.42 + level * 0.167 + (echo > 1 ? 0.31 : 0)
+      response.buffer = crowd
+      response.playbackRate.value = 1.09 - Math.random() * 0.19
+      response.connect(send).connect(effects)
+      response.start(ctx.currentTime + 0.24)
+    }
+    if (speech && s.voice && !s.mute && s.levels[0] && (mega || now - lastTalk > 0.74)) {
       lastTalk = now
       speech.cancel()
       const line = new SpeechSynthesisUtterance(mega ? 'Fuuuh you Daaave!' : 'Fuh you Dave!')
       line.lang = 'en-US'
-      line.volume = Math.min(0.8, 0.15 + level * 0.129 + (mega ? 0.18 : 0))
+      line.volume = (Math.min(1, 0.36 + level * 0.112 + (mega ? 0.18 : 0)) * s.levels[0]) / 100
       line.pitch = 1.12 + Math.random() * 0.33
       line.rate = (mega ? 0.91 : 1.24) + Math.random() * 0.21
       speech.speak(line)

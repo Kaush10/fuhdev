@@ -1,10 +1,23 @@
 import './style.css'
 import { restore, save } from './save'
-import { advance, bonus, cheers, events, lungs, mood, moods, rates, tier, tiers, volume, yell } from './game'
+import {
+  advance,
+  bonus,
+  echoWindow,
+  events,
+  goldenEvents,
+  lungs,
+  mood,
+  moods,
+  rates,
+  tier,
+  tiers,
+  volume,
+  yell,
+} from './game'
 import { fmt, routes } from './data/economy'
-import { roster } from './data/roster'
 import { cameras, createScene } from './render/scene'
-import { face } from './render/characters'
+import { portrait as devPortrait } from './render/characters'
 import { audioEngine } from './audio/engine'
 import { drawer, el, label, modal } from './drawer'
 import { logo } from './logo'
@@ -25,26 +38,32 @@ function play(view: NonNullable<typeof scene>) {
     start = -1,
     previous = performance.now(),
     update = 0
-  let event = -1,
-    next = 24,
-    timeout = 0,
+  const golden = goldenEvents(s.gold)
+  let echo = echoWindow(s)
+  let timeout = 0,
     lastMood = -1,
     lastSave = 0
   const buttons = document.querySelectorAll<HTMLButtonElement>('[data-audio]')
   const portrait = el<HTMLCanvasElement>('#dev canvas').getContext('2d')!
-  const cord = el('#event'),
+  const cord = el<HTMLButtonElement>('#event'),
     charge = el('#lungs'),
     choices = el('#choices')
-  const level = () => tier(volume(s))
+  const pane = el('aside')
+  const chain = el('#echo')
+  const tick = el('#echo i')
+  let level = 0
+  let ticking = false
   const refresh = drawer(s, (reset) => {
     if (reset) {
       audio.brakes()
       cam = 0
+      golden.end()
+      echo = echoWindow(s)
       toast('All aboard • ' + routes[s.route].line)
     } else audio.ding()
-    audio.mix(level())
-    save(s)
     hud()
+    audio.mix(level)
+    save(s)
   })
   function toast(text: string) {
     const message = el('#toast')
@@ -55,28 +74,42 @@ function play(view: NonNullable<typeof scene>) {
   }
   function hud() {
     const { click, passive } = rates(s)
+    ticking = !!(passive || s.crash || s.frenzy || s.storm || s.surge)
     const r = routes[s.route]
     label('#route', r.line)
     el('#route').style.setProperty('--route', r.color)
     label('#aura', fmt(s.aura))
     label('#income', '+' + fmt(click) + '/yell · ' + fmt(passive) + ' Aura/sec')
-    label('#db', String(volume(s)))
-    label('#tier', tiers[level()])
-    el('#loud').style.clipPath = 'inset(0 ' + Math.max(0, 100 - volume(s) / 1.6) + '% 0 0)'
+    const db = volume(s)
+    level = tier(db)
+    label('#db', String(db))
+    label('#tier', tiers[level])
+    el('#loud').style.clipPath = 'inset(0 ' + Math.max(0, 100 - db / 1.8) + '% 0 0)'
     el('#health').style.width = (s.crash ? 0 : 100 - s.damage) + '%'
     const m = mood(s)
     if (m !== lastMood) {
       lastMood = m
       el('#mood').textContent = moods[m]
-      portrait.drawImage(face(roster[0], m === 4 ? 2 : m > 1 ? 1 : 0, m === 1 ? -1 : 0, false).canvas, 0, 0)
+      portrait.drawImage(devPortrait(m).canvas, 0, 0)
     }
-    el('#prize').hidden = !s.crash || !el('#prize').childElementCount
+    const prize = el('#prize')
+    const hidden = !s.crash || !prize.childElementCount
+    if (prize.hidden !== hidden) prize.hidden = hidden
     label(
       '#buff',
-      s.frenzy ? '7× FRENZY • ' + Math.ceil(s.frenzy) + 's' : s.surge ? '+25 dB • ' + Math.ceil(s.surge) + 's' : '',
+      [
+        s.frenzy && '7× FRENZY • ' + Math.ceil(s.frenzy) + 's',
+        s.surge && '+25 dB • ' + Math.ceil(s.surge) + 's',
+        s.storm && '5× CLICKS • ' + Math.ceil(s.storm) + 's',
+      ]
+        .filter(Boolean)
+        .join(' · '),
     )
     label('#view', cameras[cam])
-    label('#quality', s.resolution + 'p ' + (s.resolution === 320 ? 'PS1' : s.resolution === 480 ? 'Crisp' : 'Clean'))
+    label(
+      '#quality',
+      s.resolution + 'p ' + (s.resolution === 320 ? 'PS1' : s.resolution === 480 ? 'Crisp' : 'Clean'),
+    )
     refresh(performance.now())
   }
   function flags() {
@@ -89,22 +122,36 @@ function play(view: NonNullable<typeof scene>) {
     })
   }
   flags()
+  const levels = el('#levels')
+  el('#mix').onclick = () => {
+    levels.hidden = !levels.hidden
+    el('#mix').setAttribute('aria-expanded', String(!levels.hidden))
+  }
+  levels.querySelectorAll('input').forEach((slider, i) => {
+    slider.value = String(s.levels[i])
+    slider.oninput = () => {
+      s.levels[i] = slider.valueAsNumber
+      audio.mix(level)
+    }
+    slider.onchange = () => save(s)
+  })
   buttons.forEach(
     (b) =>
       (b.onclick = () => {
         const key = b.dataset.audio as 'voice' | 'beat' | 'sfx' | 'mute'
         s[key] = !s[key]
         flags()
-        if (!title) void audio.unlock(level())
-        audio.mix(level())
+        if (!title) void audio.unlock(level)
+        audio.mix(level)
         save(s)
         hud()
       }),
   )
   el('#hop').onclick = () => {
+    if (!levels.hidden) el('#mix').click()
     title = false
     document.body.classList.remove('boarding')
-    void audio.unlock(level())
+    void audio.unlock(level)
     audio.brakes()
     previous = performance.now()
     if (seconds >= 60 && offline >= 1)
@@ -135,22 +182,47 @@ function play(view: NonNullable<typeof scene>) {
     b.onclick = () => camera(i)
     choices.append(b)
   })
-  cord.onclick = () => {
+  function collect() {
+    const event = golden.active
     const cash = bonus(s, event)
-    toast(cheers[event] + (cash ? ' +' + fmt(cash) + ' Aura' : ''))
-    audio.ding()
-    audio.mix(level())
-    event = -1
-    next = 36 + Math.random() * 16
+    toast(
+      event === 0
+        ? '7× AURA FRENZY • ' + s.frenzy + 's'
+        : (event === 2 ? 'Sneak Aura Jackpot!' : '5× Click Storm!') + ' +' + fmt(cash) + ' Aura',
+    )
+    golden.end()
     cord.hidden = true
+    audio.ding()
+    view.reward()
     hud()
+  }
+  cord.onclick = collect
+  function showEvent() {
+    const event = golden.active
+    cord.hidden = event < 0
+    if (event < 0) return
+    const anchor = view.anchor
+    cord.style.setProperty('--x', (anchor.visible ? anchor.x * 100 : 50) + '%')
+    cord.style.setProperty('--y', (anchor.visible ? anchor.y * 100 : 36) + '%')
+    cord.dataset.bonus = String(event)
+    cord.disabled = event === 2
+    label('#event b', events[event])
+    label(
+      '#event span',
+      event === 0
+        ? 'Pull for 7× Aura!'
+        : event === 1
+          ? 'Tap for Click Storm!'
+          : 'Quiet for ' + (1.5 - golden.quiet).toFixed(1) + 's',
+    )
   }
   function inhale() {
     if (title || start !== -1) return
     choices.hidden = true
+    if (!levels.hidden) el('#mix').click()
     start = performance.now()
     el('#yell').classList.add('down')
-    void audio.unlock(level())
+    void audio.unlock(level)
   }
   const lungPower = () => Math.min(1, (performance.now() - start) / 1170)
   function cancel() {
@@ -160,15 +232,21 @@ function play(view: NonNullable<typeof scene>) {
   }
   function release() {
     if (start < 0) return
-    const result = yell(s, lungPower())
+    const result = yell(s, lungPower(), Math.random(), echo.tap(performance.now() / 1000))
+    golden.quiet = 0
+    chain.classList.remove('ready')
     cancel()
     view.yell(result.mega)
-    audio.shout(result.db, result.mega)
+    audio.shout(result.db, result.mega, result.echo)
     const plus = document.createElement('b')
     plus.textContent =
-      (result.mega ? 'MEGA ECHO ' : '') + (result.power > 1 ? result.power + '× ' : '') + '+' + fmt(result.gain)
+      (result.echo > 1 ? result.echo + '× ECHO! ' : '') +
+      (result.mega ? 'MEGA ECHO ' : '') +
+      (result.power > 1 ? result.power + '× ' : '') +
+      '+' +
+      fmt(result.gain)
     plus.style.left = (result.mega ? 50 : 38 + Math.random() * 24) + '%'
-    plus.style.top = 53 + Math.random() * 15 + '%'
+    plus.style.top = 45 + Math.random() * 8 + '%'
     el('#burst').append(plus)
     plus.onanimationend = () => plus.remove()
     if (result.jackpot) {
@@ -189,6 +267,16 @@ function play(view: NonNullable<typeof scene>) {
   for (const target of [el('#bus'), el('#yell')]) {
     target.onpointerdown = (e) => {
       if (!e.isPrimary || e.button !== 0 || title) return
+      if (target === el('#bus') && golden.active >= 0 && golden.active < 2 && view.anchor.visible) {
+        const { x, y } = view.anchor
+        if (
+          Math.abs(e.offsetX - target.clientWidth * x) < Math.max(42, target.clientWidth * 0.086) &&
+          Math.abs(e.offsetY - target.clientHeight * y) < Math.max(38, target.clientHeight * 0.095)
+        ) {
+          collect()
+          return
+        }
+      }
       target.setPointerCapture(e.pointerId)
       inhale()
     }
@@ -205,7 +293,7 @@ function play(view: NonNullable<typeof scene>) {
   }
   window.addEventListener('keydown', (e) => {
     if (title || el<HTMLDialogElement>('dialog').open) return
-    if (e.code === 'Space') {
+    if (e.code === 'Space' && !(e.target instanceof HTMLInputElement)) {
       e.preventDefault()
       if (!e.repeat) inhale()
     }
@@ -226,30 +314,18 @@ function play(view: NonNullable<typeof scene>) {
     if (!title && document.hidden) save(s)
   })
   function frame(now: number) {
-    const dt = Math.min(28800, (now - previous) / 1000)
+    const dt = Math.max(0, Math.min(28800, (now - previous) / 1000))
     previous = now
     if (!title) {
-      advance(s, dt)
+      if (ticking) advance(s, dt)
       if (now - lastSave > 5000) {
         if (!save(s)) toast('Storage unavailable • playing without saves')
         lastSave = now
       }
-      next -= dt
-      if (next <= 0) {
-        if (event === -1) {
-          event = s.gold % events.length
-          next = 13
-          cord.dataset.bonus = String(event)
-          cord.innerHTML = '<b>✦ ' + events[event] + ' ✦</b>' + cheers[event]
-          cord.hidden = false
-          audio.ding()
-        } else {
-          cord.hidden = true
-          event = -1
-          next = 33
-        }
-      }
-      if (now - update > 100) {
+      const active = golden.active
+      if (golden.step(dt, start !== -1)) collect()
+      else if (active !== golden.active && golden.active !== -1) audio.ding()
+      if (now - update > 100 && (ticking || !pane.hidden)) {
         hud()
         update = now
       }
@@ -262,7 +338,15 @@ function play(view: NonNullable<typeof scene>) {
       el('#lungs span').textContent =
         power >= lungs(s) && power <= 0.94 ? 'RELEASE!' : power > 0.94 ? 'OUT OF BREATH' : 'INHALE'
     }
-    view.frame(Math.min(dt, 0.065), cam, title, power)
+    const rhythm = echo.phase(now / 1000)
+    if (rhythm.active && charge.hidden) {
+      if (chain.hidden) chain.hidden = false
+      chain.classList.toggle('ready', rhythm.ready)
+      label('#echo span', rhythm.ready ? 'TAP! ' + rhythm.next + '×' : 'Echo ' + rhythm.next + '×')
+      tick.style.transform = 'scaleX(' + Math.min(1, rhythm.progress) + ')'
+    } else if (!chain.hidden) chain.hidden = true
+    view.frame(Math.min(dt, 0.065), cam, title, power, golden.active, golden.time, rhythm.progress, level)
+    if (golden.active >= 0 || !cord.hidden) showEvent()
     requestAnimationFrame(frame)
   }
   hud()

@@ -1,6 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import { routes } from '../src/data/economy'
-import { advance, bonus, buy, clout, cost, fresh, mood, rates, tier, transfer, volume, yell } from '../src/game'
+import {
+  advance,
+  bonus,
+  buy,
+  clout,
+  cost,
+  echoWindow,
+  fresh,
+  goldenEvents,
+  mood,
+  stamp,
+  rates,
+  tier,
+  transfer,
+  volume,
+  yell,
+} from '../src/game'
 import { load } from '../src/save'
 
 describe('Louder and louder', () => {
@@ -14,9 +30,9 @@ describe('Louder and louder', () => {
     expect(volume(s)).toBe(40)
     expect(cost(s, 0)).toBe(10)
     expect(buy(s, 1)).toBe(false)
-    expect([54, 55, 74, 75, 94, 95, 114, 115, 150].map(tier)).toEqual([0, 1, 1, 2, 2, 3, 3, 4, 5])
-    s.owned.fill(4)
-    expect(volume(s)).toBeGreaterThan(150)
+    expect([54, 55, 74, 75, 94, 95, 119, 120, 150, 180].map(tier)).toEqual([0, 1, 1, 2, 2, 3, 3, 4, 5, 6])
+    s.owned.fill(5)
+    expect(volume(s)).toBeGreaterThan(180)
   })
   it('doubles individual tiers and applies passive synergies once', () => {
     const s = fresh()
@@ -51,7 +67,7 @@ describe('Louder and louder', () => {
       moods.add(mood(s))
       yell(s, 0)
     }
-    expect([...moods, mood(s)]).toEqual([0, 1, 2, 3, 4])
+    expect([...moods, mood(s)]).toEqual([0, 1, 2, 3, 4, 5])
     expect(s.aura).toBe(s.yells + 20)
     expect(yell(s, 0).jackpot).toBe(0)
     advance(s, 2.5)
@@ -62,13 +78,68 @@ describe('Louder and louder', () => {
     s.owned[1] = 1
     bonus(s, 0)
     expect(rates(s)).toEqual({ passive: 14, click: 7 })
-    advance(s, 18)
-    expect(s.aura).toBe(216)
-    bonus(s, 1)
-    expect(volume(s)).toBe(60)
-    expect(bonus(s, 2)).toBe(120)
-    advance(s, 20)
-    expect(volume(s)).toBe(35)
+    advance(s, 23)
+    expect(s.aura).toBe(20 * 14 + 3 * 2)
+    expect(bonus(s, 1)).toBe(120)
+    expect(rates(s)).toEqual({ passive: 2, click: 5 })
+    advance(s, 12)
+    expect(rates(s).click).toBe(1)
+  })
+  it('lets rapid taps earn normally between returns, chains to 5× and restarts after a miss', () => {
+    const s = fresh(),
+      echo = echoWindow(s)
+    const call = (time: number) => yell(s, 0, 1, echo.tap(time)).gain
+    expect([0, 0.2, 0.41, 0.69, 0.78, 1.4, 2.15, 2.82, 4].map(call)).toEqual([1, 1, 1, 2, 1, 3, 5, 5, 1])
+    expect(s.echoes).toBe(4)
+    expect(s.bestEcho).toBe(5)
+    expect(s.aura).toBe(20)
+  })
+  it('adds a longer return and doubles timed taps with echo upgrades', () => {
+    const s = fresh(),
+      echo = echoWindow(s)
+    s.earned = s.aura = 40000
+    echo.tap(0)
+    expect(echo.phase(0.97).ready).toBe(false)
+    buy(s, 35, true)
+    buy(s, 36, true)
+    expect(echo.phase(0.97).ready).toBe(true)
+    expect(yell(s, 0, 1, echo.tap(0.97)).gain).toBe(4)
+  })
+  it('cycles past ignored stops and only awards a side-eye jackpot after 1.5 quiet seconds', () => {
+    const s = fresh(),
+      bus = goldenEvents(0)
+    s.aura = 10000
+    for (const next of [0, 1]) {
+      bus.step(bus.time, false)
+      expect(bus.active).toBe(next)
+      bus.step(12, false)
+      expect(bus.active).toBe(-1)
+    }
+    bus.step(bus.time, false)
+    expect(bus.active).toBe(2)
+    expect(bus.step(1.4, false)).toBe(false)
+    bus.step(0.3, true)
+    expect(bus.step(1, false)).toBe(false)
+    expect(bus.step(0.5, false)).toBe(true)
+    expect(bonus(s, bus.active)).toBe(1500)
+    bus.end()
+    expect(s.aura).toBe(11500)
+    expect(s.gold).toBe(1)
+    expect(s.sneaks).toBe(1)
+  })
+  it('retains branch choices on transfer and combines them with the new gear', () => {
+    const s = fresh()
+    expect(stamp(s, 0, 1)).toBe(false)
+    for (const route of routes.slice(1)) {
+      s.earned = route.cost
+      transfer(s)
+      stamp(s, s.route - 1, s.route === 1 ? 1 : 2)
+    }
+    expect(stamp(s, 0, 2)).toBe(false)
+    s.owned[1] = 1
+    expect(rates(s)).toEqual({ click: 512, passive: 3072 })
+    bonus(s, 0)
+    expect(s.frenzy).toBe(40)
   })
   it('requires route earnings and retains permanent clout after every reset', () => {
     const s = fresh()
@@ -87,6 +158,46 @@ describe('Louder and louder', () => {
 })
 
 describe('Ride saves', () => {
+  it('migrates a v1 ride with its last shelf item, route, sound choices and active boost intact', () => {
+    const bought = Array(35).fill(false)
+    bought[34] = true
+    const ride = {
+      aura: 123,
+      earned: 47000,
+      total: 700000,
+      route: 1,
+      yells: 800,
+      megas: 17,
+      crashes: 9,
+      gold: 4,
+      peak: 142,
+      owned: [1, 2, 0, 0, 0, 0, 0, 0, 0, 30],
+      bought,
+      damage: 47,
+      frenzy: 0,
+      surge: 8,
+      crash: 0,
+      saved: 1000,
+      voice: false,
+      sfx: true,
+      beat: false,
+      mute: true,
+      resolution: 720,
+    }
+    const { state } = load(JSON.stringify(ride), 3000)
+    const offline = 2 * 4 * (4 + 30 * 2 * 2e9)
+    expect(state).toMatchObject({
+      ...ride,
+      version: 2,
+      surge: 6,
+      aura: ride.aura + offline,
+      earned: ride.earned + offline,
+      total: ride.total + offline,
+      bought: [...bought, false, false, false, false],
+    })
+    expect(state.perks).toEqual([0, 0, 0, 0])
+    expect(load(JSON.stringify(state), 1000).state).toEqual(state)
+  })
   it('restores purchases and limits offline earnings to eight hours', () => {
     const s = fresh()
     s.owned[1] = 2
