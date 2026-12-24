@@ -1,0 +1,152 @@
+import { fmt, gear, routes, shelf } from './data/economy'
+import { buy, clout, cost, multiplier, ready, transfer, unlocked, type Ride } from './game'
+
+export const el = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
+export function label(selector: string, value: string) {
+  const node = el(selector)
+  if (node.textContent !== value) node.textContent = value
+}
+export function modal(title: string, value: string, message: string, label: string, onAccept?: () => void) {
+  const dialog = el<HTMLDialogElement>('dialog')
+  el('#dialog-title').textContent = title
+  el('dialog strong').textContent = value
+  el('dialog p').textContent = message
+  el('#confirm').textContent = label
+  el('#confirm').onclick = () => {
+    dialog.close()
+    onAccept?.()
+  }
+  el('#cancel').hidden = !onAccept
+  el('#cancel').onclick = () => dialog.close()
+  dialog.showModal()
+}
+
+export function drawer(s: Ride, purchase: (reset: boolean) => void) {
+  const pane = el('aside'),
+    items = el('#items')
+  const tabs = Array.from(document.querySelectorAll('nav button'))
+  let tab = 0
+  const row = (name: string, value: string) => '<div class="row"><span>' + name + '</span><b>' + value + '</b></div>'
+  let unlocks = 0,
+    canTransfer = false
+  const count = () => shelf.filter((_, i) => unlocked(s, i)).length
+  function render() {
+    if (tab === 1) unlocks = count()
+    if (tab === 2) canTransfer = ready(s)
+    const scroll = items.scrollTop
+    tabs.forEach((b, i) => b.classList.toggle('active', i === tab))
+    if (tab === 0) {
+      items.innerHTML = gear
+        .map((g, i) => {
+          const amount = (g.rate || 2) * multiplier(s, i) * clout(s)
+          return `<button data-id="${i}"><span>${g.name}</span><strong>${s.owned[i]}</strong>
+        <small>+${fmt(amount)} /${i ? 'sec' : 'yell'}${i ? ' · ' + g.perk : ' · +base dB'}</small><b>${fmt(cost(s, i))} ⚡</b></button>`
+        })
+        .join('')
+    } else if (tab === 1) {
+      items.innerHTML =
+        '<p>Unlock boosts as you earn Aura. Own 5, 15 or 30 of one item to double its output.</p>' +
+        shelf
+          .map((u, i) => {
+            if (!unlocked(s, i) && 'index' in u) return ''
+            return `<button data-id="${i}"><span>${u.name}</span><strong>${s.bought[i] ? '✓' : ''}</strong>
+          <small>${u.perk}</small><b>${s.bought[i] ? 'Owned' : unlocked(s, i) ? fmt(u.cost) + ' ⚡' : 'Locked'}</b></button>`
+          })
+          .join('')
+    } else if (tab === 2) {
+      items.innerHTML =
+        '<p>Trade this ride’s gear and Aura for permanent Transit Clout. Each new line pays 4× more.</p>' +
+        row('This ride', '<span id="progress">' + fmt(s.earned) + ' Aura</span>') +
+        routes
+          .map(
+            (r, i) =>
+              `<button data-id="${i}" class="${s.route === i ? 'route' : ''}"><span style="color:${r.color}">${r.line}</span><strong>${4 ** i}×</strong>
+          <small>${r.name}</small><b>${s.route === i ? 'Riding' : i < s.route ? 'Complete' : i === s.route + 1 && ready(s) ? 'Transfer →' : fmt(r.cost) + ' Aura'}</b></button>`,
+          )
+          .join('')
+    } else {
+      items.innerHTML =
+        row('Transit Clout', clout(s) + '×') +
+        row('Lifetime Aura', fmt(s.total)) +
+        row('Peak volume', s.peak + ' dB') +
+        row('Yells', fmt(s.yells)) +
+        row('Mega echoes', fmt(s.megas)) +
+        row('Crash outs', fmt(s.crashes)) +
+        row('Golden events', fmt(s.gold)) +
+        '<h3>Achievements</h3>' +
+        [
+          ['Library voice', s.yells > 0, 'Yell once'],
+          ['Deep breath', s.megas > 0, 'Land a mega'],
+          ['Read receipts off', s.crashes > 0, 'Break composure'],
+          ['Public nuisance', s.peak >= 90, 'Reach 90 dB'],
+          ['Bus is levitating', s.peak >= 150, 'Reach 150 dB'],
+          ['Frequent rider', s.route === 4, 'Ride all 5 lines'],
+        ]
+          .map(([name, done, goal]) => row(String(name), done ? '✓' : String(goal)))
+          .join('')
+    }
+    items.scrollTop = scroll
+    refresh()
+  }
+  function refresh() {
+    label('#shop em', ready(s) ? '!' : gear.some((_, i) => cost(s, i) <= s.aura) ? '+' : '')
+    if (pane.hidden) return
+    label('#bar strong', fmt(s.aura))
+    if (tab === 2) label('#progress', fmt(s.earned) + ' Aura')
+    items.querySelectorAll('button').forEach((b) => {
+      const i = Number(b.dataset.id)
+      b.disabled =
+        tab === 0
+          ? s.aura < cost(s, i)
+          : tab === 1
+            ? !unlocked(s, i) || s.bought[i] || s.aura < shelf[i].cost
+            : i !== s.route + 1 || !ready(s)
+    })
+  }
+  function toggle() {
+    pane.hidden = !pane.hidden
+    if (!pane.hidden) render()
+  }
+  el('#shop').onclick = el('#close').onclick = toggle
+  items.onclick = (e) => {
+    const item = (e.target as Element).closest('button')
+    if (!item) return
+    const i = Number(item.dataset.id)
+    if (tab === 2) {
+      modal(
+        'Transfer bus',
+        routes[i].line,
+        'Reset this ride’s Aura, gear and upgrades. Keep your stats and earn ' + 4 ** i + '× Aura permanently.',
+        'Transfer',
+        () => {
+          transfer(s)
+          purchase(true)
+          toggle()
+          tab = 0
+        },
+      )
+    } else if (buy(s, i, tab === 1)) {
+      purchase(false)
+      render()
+    }
+  }
+  tabs.forEach((b, i) =>
+    b.addEventListener('click', () => {
+      tab = i
+      items.scrollTop = 0
+      render()
+    }),
+  )
+  let previous = 0
+  return (now: number) => {
+    if (
+      !pane.hidden &&
+      ((tab === 1 && unlocks !== count()) ||
+        (tab === 2 && canTransfer !== ready(s)) ||
+        (tab === 3 && now - previous > 650))
+    ) {
+      previous = now
+      render()
+    } else refresh()
+  }
+}

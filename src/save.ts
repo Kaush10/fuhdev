@@ -1,0 +1,56 @@
+import { routes } from './data/economy'
+import { advance, fresh, saveKey, type Ride } from './game'
+
+export function load(raw: string | null, now: number) {
+  const blank = fresh()
+  const empty = { state: blank, offline: 0, seconds: 0 }
+  if (!raw) return empty
+  let s: Ride
+  try {
+    s = JSON.parse(raw)
+  } catch {
+    return empty
+  }
+  if (
+    !s ||
+    !Object.entries(blank).every(([k, value]) => {
+      const field = s[k as keyof Ride]
+      if (Array.isArray(value)) {
+        return (
+          Array.isArray(field) &&
+          field.length === value.length &&
+          field.every((n) =>
+            k === 'owned' ? typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 : typeof n === 'boolean',
+          )
+        )
+      }
+      return typeof value === 'boolean'
+        ? typeof field === 'boolean'
+        : typeof field === 'number' && Number.isFinite(field) && field >= 0
+    }) ||
+    !routes[s.route] ||
+    s.damage >= 100 ||
+    ![320, 480, 720].includes(s.resolution)
+  )
+    return empty
+  const seconds = Math.min(8 * 3600, Math.max(0, (now - s.saved) / 1000))
+  const before = s.aura
+  advance(s, seconds)
+  return { state: s, offline: s.aura - before, seconds }
+}
+export function restore() {
+  try {
+    return load(localStorage.getItem(saveKey), Date.now())
+  } catch {
+    return load(null, Date.now())
+  }
+}
+export function save(s: Ride) {
+  s.saved = Date.now()
+  try {
+    localStorage.setItem(saveKey, JSON.stringify(s))
+  } catch {
+    return false
+  }
+  return true
+}
