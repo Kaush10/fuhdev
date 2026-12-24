@@ -11,7 +11,28 @@ export function group(parent: T.Object3D, x = 0, y = 0, z = 0) {
 const cube = new T.BoxGeometry()
 const matte = new T.MeshLambertMaterial({ vertexColors: true })
 const bright = new T.MeshBasicMaterial({ vertexColors: true })
+// Quantize in the surface shader so pixel shading needs no second render target.
+for (const material of [matte, bright]) {
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <dithering_fragment>',
+      `
+      float grain = fract(dot(floor(gl_FragCoord.xy),vec2(0.5,0.75))) - .375;
+      vec3 rgb = (gl_FragColor.rgb - .45) * 1.075 + vec3(.465,.455,.46);
+      gl_FragColor.rgb = floor(rgb * 30. + .5 + grain*.68)/30.;
+    `,
+    )
+  }
+}
 const parts = new Map<T.Object3D, [T.BufferGeometry[], T.BufferGeometry[]]>()
+function paintCube(geo: T.BufferGeometry, c: T.Color, glow = false) {
+  const colors = []
+  for (let i = 0; i < 24; i++) {
+    const tint = glow || i % 4 < 2 ? 1 : 0.82
+    colors.push(c.r * tint, c.g * tint, c.b * tint)
+  }
+  geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+}
 export function box(
   parent: T.Object3D,
   color: number,
@@ -26,16 +47,52 @@ export function box(
   pitch = 0,
 ) {
   const geo = cube.clone().scale(w, h, d).rotateX(pitch).rotateZ(roll).translate(x, y, z)
-  const c = new T.Color(color)
-  const colors = []
-  for (let i = 0; i < 24; i++) {
-    const tint = glow ? 1 : i % 4 < 2 ? 1 : 0.82
-    colors.push(c.r * tint, c.g * tint, c.b * tint)
-  }
-  geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+  paintCube(geo, new T.Color(color), glow)
   if (!parts.has(parent)) parts.set(parent, [[], []])
   parts.get(parent)![Number(glow)].push(geo)
 }
+// Fold fixed details into the nearest moving part before merging geometry.
+export function weld(child: T.Group) {
+  const parent = child.parent!
+  child.updateMatrix()
+  const layers = parts.get(child)!
+  if (!parts.has(parent)) parts.set(parent, [[], []])
+  layers.forEach((pieces, i) => {
+    for (const piece of pieces) parts.get(parent)![i].push(piece.applyMatrix4(child.matrix))
+  })
+  parts.delete(child)
+  child.removeFromParent()
+}
+
+export function movingBlocks() {
+  const blocks: { parent: T.Group; color: T.Color; local: T.Matrix4 }[] = []
+  function add(parent: T.Group, color: number, x: number, y: number, z: number, w: number, h: number, d: number) {
+    blocks.push({
+      parent,
+      color: new T.Color(color),
+      local: new T.Matrix4().makeScale(w, h, d).setPosition(x, y, z),
+    })
+  }
+  function mount(scene: T.Scene) {
+    const geometry = cube.clone()
+    paintCube(geometry, new T.Color(0xffffff))
+    const mesh = new T.InstancedMesh(geometry, matte, blocks.length)
+    mesh.frustumCulled = false
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    blocks.forEach(({ color }, i) => mesh.setColorAt(i, color))
+    scene.add(mesh)
+    const matrix = new T.Matrix4()
+    // The scene updates world transforms just before this callback.
+    scene.onBeforeRender = () => {
+      blocks.forEach(({ parent, local }, i) =>
+        mesh.setMatrixAt(i, matrix.multiplyMatrices(parent.matrixWorld, local)),
+      )
+      mesh.instanceMatrix.needsUpdate = true
+    }
+  }
+  return { add, mount }
+}
+
 export function bake() {
   for (const [parent, layers] of parts) {
     layers.forEach((pieces, i) => {

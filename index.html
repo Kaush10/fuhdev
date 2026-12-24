@@ -14,6 +14,12 @@
       <header>
         <div id="line"><img src="./bus.svg" alt="" /><span id="route"></span></div>
         <div id="sound">
+          <button id="mix" aria-label="Volume controls" aria-expanded="false"><i></i></button>
+          <div id="levels" hidden>
+            <label>Voice<input type="range" aria-label="Voice volume" /></label>
+            <label>SFX<input type="range" aria-label="SFX volume" /></label>
+            <label>Beat<input type="range" aria-label="Beat volume" /></label>
+          </div>
           <button data-audio="voice">Voice</button><button data-audio="sfx">SFX</button
           ><button data-audio="beat">Beat</button><button data-audio="mute">Mute all</button>
         </div>
@@ -43,7 +49,8 @@
           </div>
         </div>
         <div id="buff"></div>
-        <button id="event" hidden></button>
+        <button id="event" hidden><b></b><span></span></button>
+        <div id="echo" hidden><span></span><i></i></div>
         <div id="prize" hidden></div>
         <div id="burst"></div>
         <div id="lungs" hidden>

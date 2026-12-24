@@ -12,7 +12,7 @@ export const routes = [
   { line: '10 GOLD', name: 'Rush Hour', cost: 12e6, color: '#ffdb45', sky: 0x87cdfa, light: 0xffec99, night: 0.1 },
   {
     line: '50 GREEN',
-    name: 'Late Night Rain',
+    name: 'Midnight rain',
     cost: 1e9,
     color: '#74ef90',
     sky: 0x19295b,
@@ -21,7 +21,7 @@ export const routes = [
   },
   {
     line: '1 YELLOW',
-    name: 'Golden Aura Express',
+    name: 'Golden hour',
     cost: 1e12,
     color: '#ffed70',
     sky: 0xffce4d,
@@ -36,9 +36,9 @@ export const gear = [
   { name: 'Seat-Back Beatboxer', cost: 125, rate: 12, db: 4, perk: 'Free percussion' },
   { name: '0.5x Lens Cameraman', cost: 780, rate: 68, db: 4, perk: '+2% crit each, up to 30%' },
   { name: 'JBL Clip on the Pole', cost: 5_600, rate: 510, db: 6, perk: 'Bluetooth acquired' },
-  { name: 'Megaphone App', cost: 42_000, rate: 4_200, db: 12, perk: 'Deep fried vocals' },
+  { name: 'Handheld Megaphone', cost: 42_000, rate: 4_200, db: 12, perk: 'Deep fried vocals' },
   { name: 'Mid-Bus Chorus', cost: 530_000, rate: 52_000, db: 6, perk: 'Everybody in' },
-  { name: 'Back-Window Acoustics', cost: 9e6, rate: 850_000, db: 7, perk: 'Return to sender' },
+  { name: 'Back-Window Acoustics', cost: 9e6, rate: 850_000, db: 7, perk: 'Echo window +80 ms' },
   { name: 'MTD PA System Hack', cost: 320e6, rate: 35e6, db: 9, perk: 'Next stop, tinnitus' },
   { name: 'Route 22 Aura Flashmob', cost: 18e9, rate: 2e9, db: 10, perk: 'The floor is bass' },
 ]
@@ -47,7 +47,7 @@ export const shelf = [
   { name: 'Vocal Warmups', cost: 65, perk: 'Double every yell' },
   { name: 'Pronounced DAVE', cost: 450, perk: 'Double every yell • +6 dB' },
   { name: 'Group Project', cost: 1800, perk: 'Add 12% of Aura/sec per yell' },
-  { name: 'Marching Band Lungs', cost: 8000, perk: 'Wider sweet spot • +2× mega' },
+  { name: 'Lung Capacity', cost: 8000, perk: 'Wider sweet spot • +2× mega' },
   { name: 'Feedback Loop', cost: 120_000, perk: 'Add 38% of Aura/sec per yell' },
   ...[5, 15, 30].flatMap((need, tier) =>
     gear.map(({ name, cost }, index) => ({
@@ -58,7 +58,19 @@ export const shelf = [
       need,
     })),
   ),
+  { name: 'Echo Chain Mastery', cost: 2600, perk: 'Catch the return for 120 ms longer' },
+  { name: 'Window Seat', cost: 32_000, perk: 'Double every timed echo' },
+  { name: 'Group Chat', cost: 740_000, perk: 'Each yell adds 50% of Aura/sec' },
+  { name: 'Standing Room Only', cost: 6e6, perk: 'Double all passive Aura' },
 ]
+
+// Each transfer stamps one permanent perk on the new line.
+export const branches = [
+  ['Lead the chant', '2× yell power', 'More seats', '2× passive income'],
+  ['Deep breath', '2× mega echoes', 'Night shift', '2× passive income'],
+  ['Glass cannon', '2× timed echoes', 'Golden ticket', 'Frenzy lasts 40s'],
+  ['Final word', '3× yell power', 'Full house', '3× passive income'],
+] as const
 
 export function fmt(n: number) {
   const unit = Math.floor(Math.log10(Math.max(1, n)) / 3)

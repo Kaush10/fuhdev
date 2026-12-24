@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { routes } from '../data/economy'
-import { box, group } from './blocks'
+import { box, canvas, group, panel, texture } from './blocks'
 
 export function street(scene: T.Scene) {
   const hemi = new T.HemisphereLight(0xfff9f2, 0xc9cce8, 1.75)
@@ -29,6 +29,26 @@ export function street(scene: T.Scene) {
           box(block, 0xfdb781, side * 8.27, y - 0.69, z, 0.23, 0.123, 1.38)
         }
       box(block, i % 2 ? 0xca4237 : 0x208f95, side * 7.99, 1.04, 0, 1, 0.56, 7.82)
+      if (i === 3) {
+        for (let j = 0; j < 6; j++)
+          box(block, 0x405477, side * 9.95, 2.72 + j * 0.23, 0, 3.87 - j * 0.495, 0.26, 8.02 - j * 0.29)
+        box(block, 0xffe5ae, side * 9.77, 4.44, 0, 1.34, 1.4, 1.39)
+        box(block, 0x2d455f, side * 9.77, 5.26, 0, 1.62, 0.27, 1.62)
+        box(block, 0xe9c988, side * 9.77, 5.96, 0, 0.129, 1.39, 0.129)
+        for (let z = -3; z <= 3; z++) box(block, 0xffdba2, side * 7.53, 0.825, z, 0.216, 3.612, 0.225)
+      }
+      const name = canvas(144, 24)
+      name.fillStyle = i === 3 ? '#212d4f' : i % 2 ? '#ae422b' : '#105667'
+      name.fillRect(0, 0, 144, 24)
+      name.fillStyle = '#ffeec4'
+      name.font = 'bold 16px monospace'
+      name.textAlign = 'center'
+      name.fillText(
+        ['GREEN ST', 'SLICE • $2', 'ESPRESSO', 'ILLINI UNION', 'CAMPUS BOOKS', 'NOODLES', 'WRIGHT ST'][i],
+        72,
+        18,
+      )
+      panel(block, name, 5.45, 0.885, side * 7.376, 1.73, 0, true).rotation.y = (-side * Math.PI) / 2
       box(block, 0x554040, side * 5, 0.63, -2, 0.23, 3.4, 0.25)
       for (let j = 0; j < 3; j++)
         box(
@@ -54,12 +74,23 @@ export function street(scene: T.Scene) {
     return blocks
   })
   const rain = group(scene)
-  for (let i = 0; i < 440; i++) {
-    const x = i % 2 ? 2.79 : -2.79,
-      dy = Math.random() * 5,
-      z = Math.random() * 15 - 7.5
-    for (const y of [0, 5])
-      box(rain, i % 3 ? 0x7a9ed9 : 0x54ebff, x, y + dy, z, 0.017, 0.15 + (i % 5) * 0.08, 0.018, true, 0, 0.58)
+  const drops = canvas(256, 96)
+  for (let i = 0; i < 100; i++) {
+    drops.fillStyle = i % 3 ? '#94caff99' : '#80f9ffff'
+    const x = (Math.random() * 256) | 0,
+      y = (Math.random() * 96) | 0
+    for (let k = 0; k < 3 + (i % 6); k++) drops.fillRect(x + (k >> 1), y + k, 1, 2)
+  }
+  const streaks = texture(drops)
+  streaks.wrapS = streaks.wrapT = T.RepeatWrapping
+  streaks.repeat.set(2, 1)
+  const glass = new T.MeshBasicMaterial({ map: streaks, transparent: true, depthWrite: false })
+  const pane = new T.PlaneGeometry(13, 1.82)
+  for (const side of [-1, 1]) {
+    const window = new T.Mesh(pane, glass)
+    window.position.set(side * 2.43, 1.95, 0)
+    window.rotation.y = (-side * Math.PI) / 2
+    rain.add(window)
   }
   const traffic = group(scene)
   for (const side of [-1, 1])
@@ -67,14 +98,21 @@ export function street(scene: T.Scene) {
       box(traffic, j % 2 ? 0xec392e : 0x349ada, side * 4, -0.34, j * 8, 1.7, 0.88, 4)
       box(traffic, 0x234673, side * 4, 0.342, j * 8, 1.46, 0.71, 2.27)
     }
+  const gold = group(scene)
+  for (let j = 0; j < 55; j++) {
+    const x = Math.sin(j * 4.56) * 6.4
+    box(gold, 0xffec78, x, Math.cos(j * 4.41) * 2.3 + 2, -7.2 - (j % 7), 0.123, 0.175, 0.112, true, j * 0.786)
+  }
   return (t: number, route: number, level: number, hit: number, cut: boolean) => {
     const r = routes[route]
+    gold.visible = route === 4
+    gold.position.y = Math.sin(t * 2) * 0.71
     background.set(r.sky)
     scene.fog!.color.set(r.sky)
     sun.color.set(r.light)
     sun.intensity = 1.56 - r.night * 0.67
-    hemi.color.set(route === 3 ? 0x85aaff : 0xfffaff)
-    hemi.intensity = 2.08 - r.night * 0.97 + (level >= 3 ? hit * Math.sin(t * 42) * 0.57 : 0)
+    hemi.color.set(route === 3 ? 0xa9c2ff : 0xfffaff)
+    hemi.intensity = 2.08 - r.night * 0.28 + (level >= 3 ? hit * Math.sin(t * 42) * 0.57 : 0)
     pool.position.set(-2.63, 2.96, 8 - ((t * 5) % 16))
     pool.intensity = route === 3 ? 16 : 11
     glow.position.set(0, 2.48, 1.4)
@@ -86,7 +124,7 @@ export function street(scene: T.Scene) {
       }),
     )
     rain.visible = route === 3
-    if (rain.visible) rain.position.y = -((t * 4) % 5)
+    if (rain.visible) streaks.offset.set(t * 0.123, t * 0.794)
     traffic.visible = route === 2 && !cut
     traffic.position.z = ((t * 1.7) % 8) - 4
   }
