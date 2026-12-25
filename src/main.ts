@@ -13,7 +13,7 @@ import { marquee } from './leds'
 import { logo } from './logo'
 import { calm, cameras, createStage, type Stage } from './render/scene'
 import { createRide } from './ride'
-import { activeSlot, restore, save, useSlot } from './save'
+import { activeSlot, restore, save, switchSlot } from './save'
 import type { Kind } from './trials'
 import { caption, el, label, modal, show } from './ui/dom'
 import { departures, emptySlot } from './ui/title'
@@ -73,8 +73,7 @@ function play(stage: Stage) {
     transfer: () => changeBus(() => transfer(s)),
     mastery: () => changeBus(() => newGamePlus(s)),
     adopt(next, slot) {
-      adopt(next, slot)
-      go('title')
+      if (adopt(next, slot)) go('title')
     },
     intro: coldOpen,
     home() {
@@ -105,15 +104,18 @@ function play(stage: Stage) {
     document.body.classList.toggle('calm', calm(s))
     el('#mix').setAttribute('aria-pressed', String(s.mute))
   }
-  function adopt(next: Ride, slot = activeSlot()) {
-    useSlot(slot)
+  function adopt(next: Ride, slot?: number) {
+    if (!(slot === undefined ? save(next) : switchSlot(s, next, slot))) {
+      modal({ title: 'Storage unavailable', value: 'Ride unchanged', body: 'Free some browser storage and try again.', confirm: 'OK' })
+      return false
+    }
     away = 0
     Object.assign(s, next)
     ride.reset()
     stage.resize()
     audio.mix()
     preferences()
-    save(s)
+    return true
   }
 
   /* Getting on */
@@ -141,13 +143,9 @@ function play(stage: Stage) {
     const slot = emptySlot()
     const start = () => {
       const { levels, on, mute, resolution, dither, shake } = s
-      adopt({ ...fresh(), levels, on, mute, resolution, dither, shake, calm: s.calm }, slot)
-      coldOpen()
+      if (adopt({ ...fresh(), levels, on, mute, resolution, dither, shake, calm: s.calm }, slot)) coldOpen()
     }
-    if (slot !== undefined) {
-      save(s)
-      return start()
-    }
+    if (slot !== undefined) return start()
     modal({
       title: 'New ride',
       value: 'Slot ' + (activeSlot() + 1),

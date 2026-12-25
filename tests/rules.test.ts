@@ -41,7 +41,9 @@ describe('counterplay', () => {
     const duel = facing(huddle)
     const beat = (groove: number) => duel.tryBreak({ ...plain, groove })
     expect([beat(1), beat(1), beat(2), beat(0), beat(1), beat(2)].every((r) => !r)).toBe(true)
-    expect(beat(3)).toMatchObject({ move: huddle })
+    expect(beat(4)).toBeUndefined()
+    expect(beat(5)).toBeUndefined()
+    expect(beat(6)).toMatchObject({ move: huddle })
   })
   it('ends the clapback on an early yell, ignores a stray one and pays the parry', () => {
     const early = facing(clapback)
@@ -87,10 +89,13 @@ describe('driver', () => {
   })
   it('pays a tenth of the bank and Street Cred for acting casual, and clears the warnings', () => {
     const s = fresh()
+    s.owned[6] = 1
     s.aura = 1e6
     s.warnings = 2
     expect(bonus(s, 2)).toBe(1e5)
-    expect(s).toMatchObject({ cred: 3, warnings: 0, sneaks: 1 })
+    s.aura = 1e12
+    expect(bonus(s, 2)).toBe(120 * resting(s).passive + 60 * resting(s).click)
+    expect(s).toMatchObject({ cred: 6, warnings: 0, sneaks: 2 })
   })
   it('gives the cord, the JBL and the mirror one job each', () => {
     const s = fresh()
@@ -142,6 +147,11 @@ describe('trials', () => {
       expect(sloppy).toMatchObject({ state: 'lost', reason: 'Caught by the driver' })
     })
   })
+  it('never awards the same beat twice across an off-beat input', () => {
+    const run = trial(fresh(), { challenge: 1 })
+    for (const groove of [7, 0, 7, 8]) run.note({ ...shout, groove })
+    expect(run).toMatchObject({ score: 2, strikes: 1 })
+  })
   it('strikes an off-beat yell in Rhythm Lockdown', () => {
     const run = trial(fresh(), { challenge: 1 })
     repeat(run, shout, 5)
@@ -171,6 +181,22 @@ describe('trials', () => {
       masher.note(shout)
     }
     expect(masher.score).toBeLessThan(masher.rules.goal / 3)
+  })
+  it('keeps all ten showdowns within the clock on repeated mastery laps', () => {
+    const s = fresh()
+    s.owned.fill(55)
+    s.crew.fill(10)
+    s.mastery = 6
+    bosses.forEach(({ name }, i) => {
+      s.route = i
+      const run = trial(s, { boss: i })
+      // A charged echo every two beats at 130 BPM.
+      for (let beat = 1; run.state === 'live'; beat += 2) {
+        run.step(120 / 130)
+        run.note({ ...shout, mega: true, groove: beat, echo: Math.min(5, beat) })
+      }
+      expect(run.state, name).toBe('won')
+    })
   })
   it('never gates a later line on a boss from another route', () => {
     const s = fresh()

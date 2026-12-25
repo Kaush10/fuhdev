@@ -18,7 +18,9 @@ export function bonus(s: Ride, which: number) {
     earn(s, cash, 'counter')
     return cash
   }
-  const cash = Math.max(25 * click, s.aura * 0.1) * role(s, 3) * (s.tree[20] ? 1.6 : 1) * (s.relics[0] ? 1.5 : 1)
+  // A long idle bank cannot keep paying compound interest at every glance.
+  const share = Math.min(s.aura * 0.1, 120 * passive + 60 * click)
+  const cash = Math.max(25 * click, share) * role(s, 3) * (s.tree[20] ? 1.6 : 1) * (s.relics[0] ? 1.5 : 1)
   s.sneaks++
   s.cred += 3
   s.warnings = 0

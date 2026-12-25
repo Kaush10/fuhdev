@@ -34,7 +34,7 @@ export function trial(s: Ride, kind: Kind) {
       if (beat.type === 'yell') {
         const { mega, echo, groove, blocked } = beat
         const fresh = groove > 0 && groove !== lastBeat
-        lastBeat = groove
+        if (groove) lastBeat = groove
         if (boss) {
           // Mashing runs out of breath. Rhythm, echoes and megas are where the damage is.
           const hit = breath * push * (mega ? 5 : 1) * Math.sqrt(echo) * (fresh ? 1.6 : 1)

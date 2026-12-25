@@ -221,7 +221,6 @@ export function createRide(stage: Stage, s: Ride, audio: Audio, host: Host) {
     golden.end()
     golden.heat = golden.pose = 0
     glanceIn = rules.glance ?? 0
-    s.glance = s.silent = 0
     lead = 2.6
     echo.reset()
     groove.reset()
@@ -438,7 +437,7 @@ export function createRide(stage: Stage, s: Ride, audio: Audio, host: Host) {
     kick('#dev canvas', [`rotate(${-5 * punch}deg)`, `rotate(${4 * punch}deg)`, `rotate(${-2 * punch}deg)`, 'none'], 290)
     const plus = document.createElement('b')
     plus.textContent = first
-      ? 'FUH YOU DAVE!'
+      ? 'FUH YOU DEV!'
       : (times > 1 ? times + '× ECHO! ' : '') + (mega ? 'MEGA ECHO ' : '') + (power > 1 ? power + '× ' : '') + '+' + fmt(gain)
     plus.style.left = (mega || first || streak ? 50 : 38 + Math.random() * 24) + '%'
     plus.style.top = Math.random() * 26 + 'px'
@@ -631,7 +630,7 @@ export function createRide(stage: Stage, s: Ride, audio: Audio, host: Host) {
 
   function step(dt: number) {
     if (run && lead > 0) {
-      lead -= dt
+      if (!s.silent) lead -= dt
       return
     }
     if (run) {

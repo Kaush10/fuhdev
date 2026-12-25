@@ -149,12 +149,12 @@ export function createBus(stage: Stage, s: Ride, duel: Pick<Duel, 'active'>) {
       const settle = 1 - (1 - push) ** 3
       camera.position.set(0.5 * (1 - settle), 3.1 - settle * 0.5, 5.6 - settle * (portrait ? 4.7 : 5) - at * 0.16)
       camera.lookAt(0, 2.02, -3.9)
-      camera.fov = portrait ? 78 - settle * 8 : 62 - settle * 12
+      camera.fov = portrait ? wide(0.41 / camera.aspect) + (1 - settle) * 8 : 62 - settle * 12
       return 0
     }
     camera.position.set(Math.sin(at * 0.7) * 0.06, 3.1, -2.9 + smooth(at, 3.9, 4.6) * 0.5)
     camera.lookAt(0, 1.5, 2.6)
-    camera.fov = portrait ? 70 : 42
+    camera.fov = portrait ? wide(0.52 / camera.aspect) : 42
     return 1
   }
 
@@ -224,15 +224,15 @@ export function createBus(stage: Stage, s: Ride, duel: Pick<Duel, 'active'>) {
         inside.props.pick(camera, -1, -1, false)
       }
       // Lift the riders clear of the yell console.
-      const lift = cam === 0 ? 0 : cam === 3 ? -0.08 : (cam === 1 || cam === 4) && portrait ? -0.17 : -0.1
-      offset.set(title && !portrait ? -0.434 : 0, title ? (portrait ? 0.43 - aspect * 1.2 : 0.035) : mode === 'intro' ? 0 : lift)
+      const lift = cam === 0 ? 0 : portrait ? (cam === 3 ? -0.18 : -0.14) : -0.1
+      offset.set(title && !portrait ? -0.434 : 0, title ? (portrait ? 0.32 - aspect * 0.96 : 0.035) : mode === 'intro' ? 0 : lift)
       const lastFov = camera.fov
       if (mode === 'intro') {
         shot.ahead = coldOpen(at, portrait) > 0
       } else if (close) {
         camera.position.set(0.12 * Math.sin(t * 0.65), 3.26, 0.65)
         camera.lookAt(0, title ? 2.07 : 2.304, -4.3)
-        const span = title ? (portrait ? 5.85 : 9.75) : 6.29
+        const span = title ? (portrait ? 6.15 : 9.75) : 6.29
         camera.fov = wide(Math.max(title ? 0.43 : 0.542, span / (aspect * 10.1)))
       } else if (cut) {
         const station = reduced ? 1 : 1 - trip.speed ** 2
@@ -242,11 +242,11 @@ export function createBus(stage: Stage, s: Ride, duel: Pick<Duel, 'active'>) {
       } else if (cam === 3) {
         camera.position.set(1.35 * Math.sin(t * 0.52), 2.61 + 0.32 * Math.cos(t * 0.72), -0.32 + 1.16 * Math.cos(t * 0.52))
         camera.lookAt(0, 2.07, -4.22)
-        camera.fov = portrait ? 85 : 64
+        camera.fov = portrait ? wide(0.6 / aspect) : 64
       } else if (ahead) {
         camera.position.set(0.09 * Math.sin(t * 0.8), 3.12, -3)
         camera.lookAt(0, 1.62, 3)
-        camera.fov = portrait ? 72 : Math.max(46, 66 / aspect)
+        camera.fov = portrait ? wide(0.5 / aspect) : Math.max(46, 66 / aspect)
       } else {
         const glance = portrait && !reduced ? 1 - smooth(Math.abs(trip.inbound + 4), 5, 21) : 0
         camera.position.set(0.049 * Math.sin(t * 1.58) - 1.43 * glance, 2.742 + 0.12 * glance, 6.255)

@@ -144,7 +144,7 @@ export function parse(raw: string | null): Ride | undefined {
   if (!data || typeof data !== 'object') return
   if ((data as Fields).version !== fresh().version) {
     const old = toLegacy(data as Fields)
-    if (!shaped(old, legacy, legacyCaps)) return
+    if (old.version !== legacy.version || !shaped(old, legacy, legacyCaps)) return
     data = modernize(old)
   }
   if (!shaped(data, fresh(), caps)) return
@@ -193,11 +193,17 @@ export function useSlot(slot: number) {
 }
 export const restore = () => load(readSlot(activeSlot()), Date.now())
 export function save(s: Ride, slot = activeSlot()) {
-  s.saved = Date.now()
+  const saved = Date.now()
   try {
-    localStorage.setItem(keyFor(slot), JSON.stringify(s))
+    localStorage.setItem(keyFor(slot), JSON.stringify({ ...s, saved }))
+    s.saved = saved
   } catch {
     return false
   }
   return true
+}
+
+export function switchSlot(current: Ride, next: Ride, slot: number) {
+  // Commit the slot pointer last. Failed writes must never redirect the next autosave.
+  return save(current) && save(next, slot) && useSlot(slot)
 }

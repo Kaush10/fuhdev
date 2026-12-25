@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { routes } from '../src/data/economy'
 import { fresh, crown, type Ride } from '../src/game'
 import { dice, rival, skills } from '../src/fight/ai'
-import { createMatch, fullMeter, opening, type FightEvent, type Input, type Match, type Mode } from '../src/fight/engine'
+import { createMatch, edge, fullMeter, opening, type FightEvent, type Input, type Match, type Mode } from '../src/fight/engine'
 import { loadout, modes, payout, startMatch } from '../src/fight/setup'
 
 const idle: Input = { move: 0, jump: false, guard: false, act: null }
@@ -169,6 +169,24 @@ describe('super and assists', () => {
     run(60, idle, press('assist'))
     expect(seen('tag')).toBe(1)
   })
+  it('lets a sustained guard stop the flash from slowing movement', () => {
+    const { m, run, close, seen } = match('hard')
+    m.dev.tag = 1
+    close()
+    run(1, block, press('assist'))
+    run(26, block)
+    expect(seen('block')).toBe(1)
+    expect(m.you.slow).toBe(0)
+  })
+  it.each(['yell', 'assist', 'super'] as const)('keeps the %s active frame when Jersey’s slow expires mid-windup', (act) => {
+    const { m, run, close, seen } = match()
+    close()
+    m.you.slow = 2
+    m.you.meter = fullMeter
+    run(1, press(act))
+    run(80)
+    expect(seen(act === 'yell' ? 'shout' : act === 'assist' ? 'tag' : 'hit')).toBeGreaterThan(0)
+  })
   it('hits harder with a trained crew', () => {
     const s = fresh()
     s.crew.fill(10)
@@ -192,6 +210,17 @@ describe('rounds', () => {
     run(220)
     expect(m).toMatchObject({ stage: 'over', won: true })
     expect(log.map((e) => e.type)).toContain('unleash')
+  })
+  it('keeps the deciding round unleashed if Dev wins his comeback', () => {
+    const { m, run } = match('finale')
+    for (const side of [1, 1, 0] as const) {
+      finish(m, side)
+      run(330)
+    }
+    expect(m).toMatchObject({ wins: [1, 1], stage: 'fight', phase: 'unleashed' })
+    finish(m, 0)
+    run(200)
+    expect(m).toMatchObject({ stage: 'over', won: false })
   })
   it('gives a timed-out round to whoever has more left', () => {
     const { m, run, log } = match()
@@ -239,6 +268,16 @@ describe('opponent', () => {
     expect(winRate('finale', 0, 'spar')).toBeLessThan(0.4)
     expect(winRate('hard', 0, 'finale')).toBeLessThan(0.2)
   })
+  it('rewards training against the same opponents without making the first finale impossible', () => {
+    const beginner = winRate('finale', 0, 'finale')
+    const veteran = winRate('finale', 10, 'finale')
+    expect(beginner).toBeGreaterThan(0)
+    expect(veteran).toBeGreaterThan(beginner)
+    const s = fresh()
+    s.mastery = 6
+    const { match: spar } = startMatch(s, 'spar', 32)
+    expect(spar.dev.max).toBe(startMatch(fresh(), 'spar', 32).match.dev.max)
+  })
   it('plays the same match from the same seed', () => {
     const play = () => {
       const { match: m, think } = startMatch(fresh(), 'finale', 42)
@@ -271,5 +310,115 @@ describe('payout', () => {
     m.cleared = 6
     expect(payout(s, m).cred).toBe(12)
     expect(s.endless).toBe(6)
+  })
+})
+
+describe('space and recovery', () => {
+  it.each([-1, 1] as const)('returns wall push to the attacker and lets a roll switch sides at edge %i', (side) => {
+    const { m, run } = match()
+    m.dev.x = side * edge
+    m.you.x = side * (edge - 0.78)
+    run(1, press('jab'))
+    run(26)
+    expect(Math.abs(m.dev.x - m.you.x)).toBeGreaterThan(1)
+    run(1, idle, { ...block, move: side === 1 ? -1 : 1 })
+    run(23)
+    expect((m.you.x - m.dev.x) * side).toBeGreaterThanOrEqual(0.779)
+    expect(Math.abs(m.you.x)).toBeLessThanOrEqual(edge)
+  })
+  it('holds guard through blockstun, then accepts the buffered counter', () => {
+    const { m, close, run } = match()
+    close()
+    run(12, block)
+    run(7, block, press('jab'))
+    expect(m.you.stun).toBeGreaterThan(0)
+    run(1, press('heavy'))
+    run(m.freeze + 2)
+    expect(m.you.pose).toBe('guard')
+    run(6)
+    expect(m.you.move?.name).toBe('heavy')
+  })
+  it('keeps wake-up protection through the opening waves of a super', () => {
+    const { m, close, run } = match()
+    close()
+    run(1, press('heavy'))
+    run(93)
+    expect(m.dev.pose).toBe('rise')
+    run(13)
+    expect(m.dev.pose).toBe('idle')
+    const hp = m.dev.health
+    m.you.meter = fullMeter
+    run(1, press('super'))
+    run(m.freeze + 8)
+    expect(m.dev.health).toBe(hp)
+    run(30)
+    expect(m.dev.health).toBeLessThan(hp)
+  })
+  it('never lets a late projectile reverse a timeout', () => {
+    const { m, run, seen } = match()
+    m.clock = 22
+    m.dev.health = 99
+    run(1, idle, press('yell'))
+    run(135)
+    expect(seen('shout')).toBe(1)
+    expect(m.wins).toEqual([1, 0])
+    expect(seen('hit')).toBe(0)
+  })
+})
+
+describe('buffered inputs', () => {
+  it('takes a jump at the bell and an air attack in the same tick', () => {
+    const { match: m } = startMatch(fresh(), 'spar', 17)
+    for (let i = 0; i < opening - 4; i++) m.step(idle, idle)
+    m.step({ ...press('jab'), jump: true }, idle)
+    for (let i = 0; i < 4; i++) m.step(idle, idle)
+    expect(m.you.move?.name).toBe('air')
+    expect(m.you.y).toBeGreaterThan(0)
+  })
+  it('keeps a jump pressed in hitstop for the first actionable tick', () => {
+    const { m, run } = match()
+    m.freeze = 12
+    run(1, { ...idle, jump: true })
+    run(12)
+    expect(m.you.pose).toBe('jump')
+  })
+  it.each(['yell', 'assist'] as const)('releases one %s when its cooldown ends', (act) => {
+    const { m, run, seen } = match()
+    m.you.yellWait = m.you.tagWait = 6
+    run(1, press(act))
+    run(25)
+    expect(seen(act === 'yell' ? 'shout' : 'tag')).toBe(1)
+  })
+  it('ignores an empty super, then honors a charged one through tag recovery', () => {
+    const { m, run, seen } = match()
+    run(1, press('super'))
+    m.you.meter = fullMeter
+    run(3)
+    expect(seen('super')).toBe(0)
+    run(1, press('assist'))
+    run(1, press('super'))
+    run(1, press('jab'))
+    run(20)
+    expect([seen('tag'), seen('super')]).toEqual([1, 1])
+    expect(m.partners[0].live).toBe(true)
+  })
+  it('shows the wind-up before the final rush and the slam before contact', () => {
+    const { m, run, seen } = match()
+    m.phase = 'unleashed'
+    const start = m.dev.x
+    run(1, idle, press('heavy'))
+    run(13)
+    expect(m.dev.x).toBe(start)
+    run(7)
+    expect(m.dev.x).toBeLessThan(start)
+    expect(seen('hit')).toBe(0)
+    run(40)
+    run(1, idle, press('assist'))
+    run(6)
+    expect(m.partners[1]).toMatchObject({ live: true, rider: 2, hits: 0 })
+    run(16)
+    expect(m.you.health).toBe(100)
+    run(1)
+    expect(m.you.pose).toBe('launched')
   })
 })

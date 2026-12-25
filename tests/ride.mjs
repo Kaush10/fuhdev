@@ -16,9 +16,37 @@ const clips = JSON.parse(await readFile(new URL('./fixtures/clips.json', import.
 // Runs inside the page: remembers every sound that starts, and plays the game the way a person would.
 function passenger() {
   window.cues = []
+  const files = new WeakMap()
+  const bytes = Response.prototype.arrayBuffer
+  Response.prototype.arrayBuffer = async function () {
+    const data = await bytes.call(this)
+    const name = this.url.split('/').pop().replace(/^(crew\d)-.*\.mp3$/, '$1').replace(/\.mp3$/, '')
+    files.set(data, name)
+    return data
+  }
+  const decode = BaseAudioContext.prototype.decodeAudioData
+  BaseAudioContext.prototype.decodeAudioData = async function (data) {
+    const buffer = await decode.call(this, data)
+    files.set(buffer, files.get(data))
+    return buffer
+  }
+  const speaking = new Map()
+  const stop = AudioBufferSourceNode.prototype.stop
+  AudioBufferSourceNode.prototype.stop = function (...args) {
+    speaking.delete(this)
+    return stop.apply(this, args)
+  }
   const start = AudioBufferSourceNode.prototype.start
   AudioBufferSourceNode.prototype.start = function (...args) {
-    window.cues.push({ seconds: this.buffer.duration, rate: this.playbackRate.value, loop: this.loop })
+    const name = files.get(this.buffer)
+    const voice = /^(crew|adlib)/.test(name) ? 'crew' : /^(dev|driver|friend|announcer)-/.test(name) ? 'dev' : null
+    if (voice) {
+      for (const [source, channel] of speaking)
+        if (channel === voice) console.error(name + ' overlaps ' + files.get(source.buffer))
+      speaking.set(this, voice)
+      this.addEventListener('ended', () => speaking.delete(this), { once: true })
+    }
+    window.cues.push({ name, seconds: this.buffer.duration, rate: this.playbackRate.value, loop: this.loop })
     return start.apply(this, args)
   }
   const $ = (selector) => document.querySelector(selector)
@@ -100,7 +128,17 @@ function passenger() {
     requestAnimationFrame(function step() {
       if (mine !== bot) return
       requestAnimationFrame(step)
-      if (frame++ % 7) return
+      frame++
+      // Walk into jab range before attempting the opening chain.
+      if (!spend) {
+        if (frame >= 96) {
+          if (frame % 5 === 0) tap('KeyU')
+          return
+        }
+        if (frame >= 30 && !(frame % 5)) tap('KeyJ')
+        return
+      }
+      if (frame % 7) return
       const beat = Math.floor(frame / 7)
       if (beat % 29 === 20) {
         key('keyup', 'KeyD')
@@ -112,8 +150,8 @@ function passenger() {
   }
 }
 
-async function board(browser, engine) {
-  const page = await browser.newPage({ viewport: sizes.desktop, deviceScaleFactor: 2 })
+async function board(browser, engine, hasTouch = false) {
+  const page = await browser.newPage({ viewport: sizes.desktop, deviceScaleFactor: 2, hasTouch })
   const errors = []
   page.setDefaultTimeout(9000)
   page.on('pageerror', (e) => errors.push(e.message))
@@ -124,6 +162,7 @@ async function board(browser, engine) {
   await page.waitForFunction(() => document.querySelector('#db').textContent === '32')
   const rider = {
     page,
+    engine,
     errors,
     size: (name) => page.setViewportSize(sizes[name]),
     wait: (ms) => page.waitForTimeout(ms),
@@ -138,7 +177,7 @@ async function board(browser, engine) {
     gone: (selector) => page.locator(selector).waitFor({ state: 'hidden', timeout: 15000 }),
     state: (k = key) => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), k),
     async heard(name) {
-      await page.waitForFunction((seconds) => window.cues.some((cue) => Math.abs(cue.seconds - seconds) < 0.06), clips[name], { timeout: 6000 }).catch(() => assert.fail('never heard ' + name))
+      await page.waitForFunction(([name, seconds]) => window.cues.some((cue) => cue.name === name && Math.abs(cue.seconds - seconds) < 0.06), [name, clips[name]], { timeout: 6000 }).catch(() => assert.fail('never heard ' + name))
     },
     async store(value) {
       // Leaving the page saves the running ride, so swap the save in from a page that has none.
@@ -158,11 +197,16 @@ async function board(browser, engine) {
     async shot(label) {
       await page.evaluate(() => document.fonts.ready)
       const wrong = await page.evaluate(() => {
+        for (const node of document.querySelectorAll('#strikes-pad button, #pad i')) {
+          if (!node.checkVisibility() || document.querySelector('dialog').open) continue
+          const { x, y, width, height } = node.getBoundingClientRect()
+          if (!node.contains(document.elementFromPoint(x + width / 2, y + height / 2))) return 'blocked ' + (node.dataset.act ?? node.dataset.dir)
+        }
         const gl = document.querySelector('#bus').getContext('webgl2')
         if (gl?.getError()) return 'WebGL error'
         const boxes = [
           ...document.querySelectorAll(
-            '#line,.plate,footer>button,#view,#yell,#tactic,#gate,#run,#strikes,#echo,#lungs,#award,#toast,#buff,#prize,#caption,#event[data-bonus="2"],h1,#menu,#skip,#answer,.corner,#clock,#pause,#pad,#strikes-pad>button,.combo,#hurry,#result,#bar>*,#hub nav button',
+            '#line,.plate,footer>button,#view,#yell,#tactic,#gate,#run,#strikes,#echo,#lungs,#award,#toast,#buff,#prize,#caption,#event[data-bonus="2"],h1,#menu,#skip,#answer,.corner,#clock,#pause,#banner,#warning,#pad,#strikes-pad>button,.combo,#hurry,#result,#bar>*,#hub nav button',
           ),
         ]
           .filter((node) => node.checkVisibility())
@@ -218,7 +262,7 @@ const starter = [6, 6, 5, 4, 3, 2, 1]
 
 // Each runs in its own browser tab. A second argument means one tab per variant.
 const everySize = Object.keys(sizes)
-const variants = { intro: everySize, hub: everySize, driver: everySize, sparring: everySize, cameras: ['phone', 'compact'], arcade: ['hard', 'endless'] }
+const variants = { intro: everySize, hub: everySize, driver: everySize, sparring: everySize, cameras: everySize, arcade: ['hard', 'endless'] }
 const scenarios = {
   async intro(r, size) {
     await r.size(size)
@@ -240,7 +284,7 @@ const scenarios = {
     await r.shot('intro-answer-' + size)
     if (size === 'desktop') await r.press('Space')
     else await r.click('#answer')
-    await r.see('#burst .first', 'FUH YOU DAVE!')
+    await r.see('#burst .first', 'FUH YOU DEV!')
     await r.heard('crew0')
     await r.see('#yell')
     await r.wait(700)
@@ -554,35 +598,62 @@ const scenarios = {
     await r.click('[data-do="fight"][data-arg="spar"]')
     await r.see('#banner', 'ROUND 1')
     await r.gone('#doors')
+    await r.wait(340)
     await r.shot('fight-round-' + size)
     await r.see('#banner', 'FIGHT!')
     await r.gone('#banner')
+    const jab = r.page.locator('[data-act="jab"]')
+    if (size === 'desktop') await jab.click()
+    else await jab.tap()
+    await r.heard('sfx-fight-whoosh')
     await r.page.evaluate(() => window.brawl(false))
-    await r.page.waitForFunction(() => Number(document.querySelector('.combo.you b').textContent) >= 3 && !document.querySelector('.combo.you').hidden, null, { timeout: 60000 })
-    await r.shot('fight-combo-' + size)
-    await r.page.waitForFunction(() => document.querySelector('[data-act="assist"]').classList.contains('wait'), null, { timeout: 30000 })
-    await r.wait(260)
-    await r.shot('fight-assist-' + size)
-    await r.page.evaluate(() => window.brawl())
-    await r.see('#banner', 'MAX AURA', 60000)
-    await r.wait(150)
-    await r.shot('fight-super-' + size)
-    await r.wait(500)
-    await r.shot('fight-super-blast-' + size)
-    await r.heard('sfx-fight-super')
-    await r.press('Escape')
-    await r.see('dialog', 'Paused')
-    await r.press('Escape')
-    await r.gone('dialog')
-    await r.page.evaluate(() => window.brawl())
-    await r.see('#banner', 'K.O.!', 100000)
-    await r.wait(250)
-    await r.shot('fight-ko-' + size)
-    await r.page.locator('#result').waitFor({ timeout: 150000 })
-    await r.page.evaluate(() => window.rest())
+    async function laterRounds() {
+      await r.see('#banner', 'ROUND 2', 120000)
+      await r.wait(350)
+      await r.shot('fight-squad-' + size)
+      await r.page.waitForFunction(() => /FINAL ROUND|CRASHED OUT/.test(document.querySelector('#banner').textContent), null, { timeout: 120000 })
+      await r.wait(400)
+      await r.shot('fight-final-' + size)
+    }
+    // A guard or a jump can put the first three-hit string after the assist or the super.
+    async function combo() {
+      await r.page.waitForFunction(() => Number(document.querySelector('.combo.you b').textContent) >= 3 && !document.querySelector('.combo.you').hidden, null, { timeout: 120000 })
+      await r.shot('fight-combo-' + size)
+    }
+    async function knockout() {
+      await r.see('#banner', 'K.O.!', 100000)
+      await r.wait(250)
+      await r.shot('fight-ko-' + size)
+    }
+    async function fight() {
+      await r.page.waitForFunction(() => document.querySelector('[data-act="assist"]').classList.contains('wait'), null, { timeout: 30000 })
+      await r.wait(260)
+      await r.shot('fight-assist-' + size)
+      await r.page.evaluate(() => window.brawl())
+      await r.see('#banner', 'MAX AURA', 60000)
+      await r.wait(150)
+      await r.shot('fight-super-' + size)
+      await r.wait(1050)
+      await r.shot('fight-super-blast-' + size)
+      await r.heard('sfx-fight-super')
+      await r.press('Escape')
+      await r.see('dialog', 'Paused')
+      await r.wait(300)
+      await r.shot('fight-pause-' + size)
+      await r.press('Escape')
+      await r.gone('dialog')
+      await r.page.evaluate(() => window.brawl())
+      await r.page.locator('#result').waitFor({ timeout: 150000 })
+      await r.page.evaluate(() => window.rest())
+    }
+    await Promise.all([laterRounds(), combo(), knockout(), fight()])
+    await r.wait(300)
     await r.shot('fight-result-' + size)
     assert.equal((await r.state()).fights, 1)
-    await r.click('[data-end="leave"]')
+    await r.click('[data-end="again"]')
+    await r.see('#banner', 'ROUND 1')
+    await r.click('#pause')
+    await r.click('#cancel')
     await r.see('#departures')
   },
 
@@ -627,24 +698,31 @@ const scenarios = {
   },
 
   async arcade(r, mode) {
-    // A pad with its attack button held walks straight into a Hard Mode match and a survival run.
+    // Walk into range after the bell, then start the string with a jab.
     const relics = Array(7).fill(true)
     await r.seed({ ...strong, relics }, 0, false)
     await r.page.evaluate(() => {
       const buttons = Array.from({ length: 17 }, () => ({ pressed: false }))
       window.pad = { connected: true, buttons, axes: [1, 0] }
       navigator.getGamepads = () => [window.pad]
-      let frame = 0
-      setInterval(() => {
-        frame++
-        for (const [i, every] of [[2, 3], [3, 5], [7, 11]]) buttons[i].pressed = frame % every === 0
-      }, 60)
     })
     await r.click('[data-go="arena"]')
     await r.click(`[data-do="fight"][data-arg="${mode}"]`)
     await r.see('#banner', mode === 'endless' ? 'CHALLENGER 1' : 'ROUND 1')
-    await r.heard('sfx-fight-jab')
+    await r.see('#banner', 'FIGHT!')
+    await r.page.evaluate(() => {
+      const { buttons } = window.pad
+      let frame = 0
+      requestAnimationFrame(function attack() {
+        requestAnimationFrame(attack)
+        frame++
+        buttons[2].pressed = frame >= 30 && frame % 6 === 0
+        buttons[3].pressed = frame > 150 && frame % 30 === 15
+        buttons[7].pressed = document.querySelector('[data-act="super"]').classList.contains('ready') && frame % 7 === 0
+      })
+    })
     await r.see('.combo.you', '', 40000)
+    await r.heard('sfx-fight-jab')
     await r.shot('fight-' + mode)
     if (mode === 'hard') return
     // The first banner is long gone, so this is whoever came next.
@@ -732,28 +810,24 @@ async function boundaries(browser) {
   assert.deepEqual(errors, [])
 }
 
-// Every clip has to download and decode in this engine.
-async function library(browser) {
-  const page = await browser.newPage()
-  await page.goto(url)
-  const lengths = await page.evaluate(async (names) => {
-    const ctx = new OfflineAudioContext(1, 1, 44100)
-    const all = await Promise.all(
-      names.map(async (name) => {
-        const file = /^crew\d$/.test(name) ? performance.getEntriesByType('resource').find((e) => e.name.includes('/' + name + '-')).name : './audio/v2/' + name + '.mp3'
-        const response = await fetch(file)
-        return [name, response.ok ? (await ctx.decodeAudioData(await response.arrayBuffer())).duration : 0]
-      }),
-    )
-    return Object.fromEntries(all)
-  }, Object.keys(clips))
-  await page.close()
-  for (const [name, seconds] of Object.entries(clips)) assert.ok(Math.abs(lengths[name] - seconds) < 0.06, `${name}: ${lengths[name]}`)
+// Start each file through the real soundboard and mixer, including every locked pad.
+async function library(browser, engine) {
+  await ride(browser, engine, 'library', async (r) => {
+    await r.seed({ ...strong, fights: 3, wins: 1, supers: 1, parries: 20, counters: 63, kicks: 1, sneaks: 1, megas: 10, crashes: 1 }, 0, false)
+    assert.equal(await r.page.evaluate(() => performance.getEntriesByType('resource').filter((e) => e.name.endsWith('.mp3')).length), 0)
+    await r.click('[data-go="sound"]')
+    const pads = r.page.locator('[data-do="play"]')
+    assert.equal(await pads.count(), Object.keys(clips).length)
+    for (const name of Object.keys(clips)) {
+      await r.page.evaluate(() => { window.cues.length = 0 })
+      await r.click(`[data-do="play"][data-arg="${name}"]`)
+      await r.heard(name)
+    }
+  })
 }
 
 async function ride(browser, engine, name, run) {
-  const r = await board(browser, engine)
-  r.engine = engine
+  const r = await board(browser, engine, /-(phone|compact)$/.test(name))
   try {
     await run(r)
     assert.deepEqual(r.errors, [])
@@ -826,7 +900,7 @@ try {
         return { engine, name, run: () => ride(browser, engine, name, (r) => run(r, variant)) }
       }),
     ),
-    { engine, name: 'library', run: () => library(browser) },
+    { engine, name: 'library', run: () => library(browser, engine) },
     { engine, name: 'boundaries', run: () => boundaries(browser) },
   ]).filter(({ name }) => !onlyScenario || name === onlyScenario || name.startsWith(onlyScenario + '-'))
   // Independent rides share the machine four at a time. The longest go first.
@@ -851,10 +925,10 @@ try {
     const report = {}
     for (const [engine, browser] of Object.entries(browsers)) {
       report[engine] = await pace(browser, engine)
-      const slow = Object.entries(report[engine]).filter(([, { fps, maxMs }]) => fps < 60 || maxMs >= 25)
+      const slow = Object.entries(report[engine]).filter(([, { fps, p95Ms, maxMs }]) => fps < 60 || p95Ms > (engine === 'chromium' ? 16.8 : 20) || maxMs >= 25)
       if (!slow.length) continue
       failed++
-      console.error('FAIL', engine, 'below 60 FPS or missed a frame in', slow.map(([view]) => view).join(', '))
+      console.error('FAIL', engine, 'missed frame budget in', slow.map(([view]) => view).join(', '))
     }
     await writeFile(directory + '/pace.json', JSON.stringify(report, null, 2))
   }

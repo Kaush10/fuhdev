@@ -866,7 +866,7 @@ footer button {
   }
   #shop em {
     right: -8px;
-    top: -19px;
+    top: -9px;
     font-size: 22px;
   }
   #event {
@@ -899,6 +899,7 @@ footer button {
   }
   #income {
     font-size: 13px;
+    letter-spacing: -0.02em;
   }
   #event[data-bonus='2'] {
     padding-inline: 6px;
@@ -925,8 +926,8 @@ footer button {
     gap: 6px;
   }
   footer .key {
-    min-width: 40px;
-    padding-inline: 8px;
+    min-width: 44px;
+    padding-inline: 7px;
     font-size: 14px;
   }
   #shop {
@@ -937,6 +938,9 @@ footer button {
   }
 }
 @container (max-width: 330px) {
+  #stage > header {
+    grid-template-columns: 1.1fr 1fr;
+  }
   #dev canvas {
     display: none;
   }

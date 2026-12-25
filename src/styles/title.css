@@ -153,6 +153,12 @@ body:not([data-screen='fight']) #arena {
     display: none;
   }
 }
+@container (max-height: 600px) and (aspect-ratio < 1) {
+  #title h1 {
+    top: max(env(safe-area-inset-top), 2%);
+    width: 30cqh;
+  }
+}
 @container (max-height: 600px) {
   #progress {
     margin-top: 16px;
@@ -205,8 +211,8 @@ body:not([data-screen='fight']) #arena {
 /* Under his chin, clear of all seven faces and the finger he is pointing. */
 #pow {
   position: absolute;
-  left: 27%;
-  top: 68%;
+  left: 24%;
+  top: 70%;
   padding: 0.74em 1.3em 0.94em;
   translate: -50%;
   color: var(--ink);

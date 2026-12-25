@@ -41,13 +41,18 @@ function grade(material: T.Material, poses?: T.DataTexture) {
       ` + shader.vertexShader
         .replace('#include <uv_vertex>', `
           #include <uv_vertex>
-          vDim = bone(4).z;
+          vec3 cell = bone(4).xyz;
+          vDim = cell.z;
           mat4 pose = mat4(bone(0), bone(1), bone(2), bone(3));
           #ifdef USE_MAP
-            vMapUv += bone(4).xy;
+            vMapUv += cell.xy;
           #endif
         `)
-        .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = transpose(inverse(mat3(pose))) * normal;')
+        // Only the direction matters after normalization. Cofactors also work for hidden, collapsed joints.
+        .replace('#include <beginnormal_vertex>', `
+          vec3 xAxis = pose[0].xyz, yAxis = pose[1].xyz, zAxis = pose[2].xyz;
+          vec3 objectNormal = mat3(cross(yAxis, zAxis), cross(zAxis, xAxis), cross(xAxis, yAxis)) * normal;
+        `)
         .replace('#include <begin_vertex>', 'vec3 transformed = (pose * vec4(position, 1.)).xyz;')
     }
     const dim = poses ? ' * (1. - vDim * vec3(.62, .56, .34))' : ''

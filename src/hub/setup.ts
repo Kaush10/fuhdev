@@ -2,8 +2,8 @@ import { channels } from '../audio/clips'
 import { fmt, routes } from '../data/economy'
 import { fresh, type Ride } from '../game'
 import { calm } from '../render/scene'
-import { activeSlot, load, readSlot, save, slots } from '../save'
-import { modal, toast } from '../ui/dom'
+import { activeSlot, load, readSlot, slots } from '../save'
+import { modal } from '../ui/dom'
 import { press, segment, type Host, type Tab } from '.'
 
 const sizes = [320, 480, 720]
@@ -32,10 +32,7 @@ export function setup(s: Ride, host: Host, redraw: () => void): Tab {
           body: `${fmt(state.aura)} Aura, ${state.peak} dB. The ride in slot ${activeSlot() + 1} will be overwritten.`,
           confirm: 'Import',
           color: routes[state.route].color,
-          accept: () => {
-            if (!save(state)) return void modal({ title: 'Storage unavailable', value: 'Ride unchanged', body: 'Enable browser storage to import a save.', confirm: 'OK' })
-            host.adopt(state)
-          },
+          accept: () => host.adopt(state),
         })
       },
     })
@@ -99,10 +96,8 @@ export function setup(s: Ride, host: Host, redraw: () => void): Tab {
       },
       slot(arg) {
         const i = Number(arg)
-        save(s)
         const { state, valid } = load(readSlot(i), Date.now())
         host.adopt(valid ? state : fresh(), i)
-        toast('Slot ' + (i + 1))
       },
       export: () => void modal({ title: 'Export save', value: routes[s.route].line, body: 'Copy this string to continue on another device.', confirm: 'Done', text: JSON.stringify({ ...s, saved: Date.now() }) }),
       import: importRide,

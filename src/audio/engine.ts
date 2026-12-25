@@ -22,32 +22,32 @@ export function audioEngine(s: Ride, subtitle: (who: string, words: string, seco
   let main: GainNode, filter: BiquadFilterNode, shelf: BiquadFilterNode, echo: GainNode
   let rain: GainNode, motor: GainNode, pistons: OscillatorNode[]
   const bus: GainNode[] = []
-  const bytes = new Map<Clip, Promise<ArrayBuffer>>()
   const buffers = new Map<Clip, Promise<AudioBuffer | undefined>>()
   const ready = new Map<Clip, AudioBuffer>()
   let wanted: Track = 'sunset',
     playing: { track: Track; started: number; fader: GainNode; source: AudioBufferSourceNode } | undefined
-  let line: { until: number; rank: number; source: AudioBufferSourceNode; caption: number } | undefined
+  const voices: (AudioBufferSourceNode | undefined)[] = []
+  let line: { source: AudioBufferSourceNode; priority: number } | undefined
+  let previewId = 0
+  let lastWeather: Weather | 'arena' | undefined, lastSpeed = -1
   let lastRoar = 0
 
-  const fetchBytes = (name: Clip) => {
-    if (!bytes.has(name)) bytes.set(name, fetch(url(name)).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status))))
-    return bytes.get(name)!
-  }
-  // The network and the decoder can both say no. A clip that fails stays silent and the ride goes on.
+  // Share in-flight requests, but let a later tap retry a failed download.
   function decode(name: Clip) {
-    if (!buffers.has(name))
-      buffers.set(
-        name,
-        fetchBytes(name)
-          .then((data) => ctx!.decodeAudioData(data))
-          .then((buffer) => {
-            bytes.delete(name)
-            ready.set(name, buffer)
-            return buffer
-          })
-          .catch(() => undefined),
-      )
+    const cached = ready.get(name)
+    if (cached) return Promise.resolve(cached)
+    if (!buffers.has(name)) {
+      const request = fetch(url(name))
+        .then((r) => r.ok ? r.arrayBuffer() : Promise.reject(r.status))
+        .then((data) => ctx!.decodeAudioData(data))
+        .then((buffer) => {
+          ready.set(name, buffer)
+          return buffer
+        })
+        .catch(() => undefined)
+        .finally(() => buffers.delete(name))
+      buffers.set(name, request)
+    }
     return buffers.get(name)!
   }
   const inBucket = (bucket: string) => names.filter((name) => clips[name].bucket === bucket)
@@ -61,7 +61,6 @@ export function audioEngine(s: Ride, subtitle: (who: string, words: string, seco
       }),
     )
   }
-  for (const name of inBucket('boot')) fetchBytes(name).catch(() => bytes.delete(name))
 
   function mix(level = tier(s.peak)) {
     if (!ctx) return
@@ -69,7 +68,7 @@ export function audioEngine(s: Ride, subtitle: (who: string, words: string, seco
     const shown = force(level)
     main.gain.setTargetAtTime(s.mute ? 0 : 0.7, now, 0.01)
     bus.forEach((node, i) => node.gain.setTargetAtTime(s.on[i] ? (trim[i] * s.levels[i]) / 80 : 0, now, 0.03))
-    filter.frequency.setTargetAtTime(Math.min(18000, 1500 + shown * 2400 + s.owned[2] * 300), now, 0.15)
+    filter.frequency.setTargetAtTime(Math.min(ctx.sampleRate / 2, 18000, 1500 + shown * 2400 + s.owned[2] * 300), now, 0.15)
     shelf.gain.setTargetAtTime(shown * 1.1 + (s.owned[4] ? 3 : 0), now, 0.05)
     echo.gain.setTargetAtTime(0.13 + shown * 0.02, now, 0.04)
   }
@@ -147,7 +146,20 @@ export function audioEngine(s: Ride, subtitle: (who: string, words: string, seco
       return
     }
     const { gain = 1, rate = 1, delay = 0, pan = 0 } = options
+    const channel = clips[name].channel
+    if (channel < 2 && delay) {
+      window.setTimeout(() => play(name, { ...options, delay: 0 }), delay * 1000)
+      return
+    }
     const source = ctx.createBufferSource()
+    if (channel < 2) {
+      voices[channel]?.stop()
+      voices[channel] = source
+      source.onended = () => {
+        if (voices[channel] === source) voices[channel] = undefined
+        if (line?.source === source) line = undefined
+      }
+    }
     const send = ctx.createGain()
     source.buffer = buffer
     source.playbackRate.value = rate
@@ -155,34 +167,37 @@ export function audioEngine(s: Ride, subtitle: (who: string, words: string, seco
     if (pan) {
       const side = ctx.createStereoPanner()
       side.pan.value = pan
-      source.connect(send).connect(side).connect(bus[clips[name].channel])
-    } else source.connect(send).connect(bus[clips[name].channel])
+      source.connect(send).connect(side).connect(bus[channel])
+    } else source.connect(send).connect(bus[channel])
     source.start(ctx.currentTime + delay)
     return source
   }
-  // Dev, the driver and the announcer share one mouth. A higher rank cuts in, the rest wait their turn.
-  async function say(name: Clip, rank = 1, delay = 0) {
+  // Check priority when a line is due. Booking a later line must not cut off the current one.
+  async function say(name: Clip, priority = 1, delay = 0) {
     if (!ctx) return
-    const spoken = captions[name]
     const buffer = await decode(name)
     if (!buffer) return
-    const starts = ctx.currentTime + delay
-    if (line && line.until > starts) {
-      if (rank < line.rank) return
-      line.source.stop()
-      clearTimeout(line.caption)
+    const speak = () => {
+      if (line && priority < line.priority) return
+      line?.source.stop()
+      const source = play(name)
+      if (!source) return
+      line = { source, priority }
+      const spoken = captions[name]
+      if (spoken) subtitle(...spoken, buffer.duration + 0.4)
     }
-    const source = play(name, { delay })
-    if (!source) return
-    const caption = window.setTimeout(() => spoken && subtitle(...spoken, buffer.duration + 0.4), delay * 1000)
-    line = { until: starts + buffer.duration * 0.85, rank, source, caption }
+    if (delay) window.setTimeout(speak, delay * 1000)
+    else speak()
   }
   // Soundboard taps decode on demand and always cut the previous pad off.
   let pad: AudioBufferSourceNode | undefined
   async function preview(name: Clip) {
+    const id = ++previewId
     await unlock()
-    await decode(name)
+    if (!ctx || !(await decode(name)) || id !== previewId) return
     pad?.stop()
+    voices.forEach((voice) => voice?.stop())
+    line = undefined
     pad = play(name)
     const spoken = captions[name]
     if (spoken) subtitle(...spoken, 2.6)
@@ -229,9 +244,13 @@ export function audioEngine(s: Ride, subtitle: (who: string, words: string, seco
     },
     ambience(weather: Weather | 'arena', speed: number) {
       if (!ctx) return
-      const wet = { rain: 0.9, storm: 1.15, arena: 0.4 } as Partial<Record<Weather | 'arena', number>>
       const now = ctx.currentTime
-      rain.gain.setTargetAtTime(wet[weather] ?? 0, now, 0.6)
+      if (weather !== lastWeather) {
+        const wet = weather === 'rain' ? 0.9 : weather === 'storm' ? 1.15 : weather === 'arena' ? 0.4 : 0
+        rain.gain.setTargetAtTime(wet, now, 0.6)
+        lastWeather = weather
+      } else if (speed === lastSpeed) return
+      lastSpeed = speed
       motor.gain.setTargetAtTime(weather === 'arena' ? 0.05 : 0.09 + speed * 0.11, now, 0.3)
       pistons.forEach((piston, i) => piston.frequency.setTargetAtTime((i ? 61.7 : 41) * (1 + speed * 0.55), now, 0.4))
     },
@@ -253,7 +272,7 @@ export function audioEngine(s: Ride, subtitle: (who: string, words: string, seco
       if ((groove || mega || chain > 2 || jackpot) && now - lastRoar > (groove ? 460 : 1100)) {
         lastRoar = now
         play('sfx-crowd-roar', { gain: 0.2 + level * 0.07, rate: groove ? 1.2 : 1, delay: groove ? 0 : 0.2 })
-        if (s.owned[1] && chain > 2) play('adlib-ohhh', { gain: 0.8, delay: 0.24 })
+        if (s.owned[1] && chain > 2) void say('adlib-ohhh', 1, 0.24)
       }
     },
   }
