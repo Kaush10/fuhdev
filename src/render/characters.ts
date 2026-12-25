@@ -3,113 +3,16 @@ import { earbuds, rig } from './gear'
 import type { Duel } from '../counterplay'
 import { roster, type Rider } from '../data/roster'
 import { box, canvas, group, panel, tint, movingBlocks, weld } from './blocks'
+import type { Moment } from './effects'
+import { devFaces, face, faces, type Expression } from './faces'
 import type { banter } from '../banter'
 import { mood, type Ride } from '../game'
 
-const faces = ['idle', 'smirk', 'wide', 'laugh', 'cringe', 'shout'] as const
-type Expression = (typeof faces)[number]
-const devFaces: Expression[] = ['idle', 'smirk', 'idle', 'cringe', 'cringe', 'shout']
-
-export function portrait(phase: number) {
-  return face(roster[0], devFaces[phase], phase === 1 ? -1 : 0, false)
-}
-
-function face(r: Rider, expression: Expression, glance: number, blink: boolean, c = canvas(32, 32)) {
-  function dot(color: number, x: number, y: number, w: number, h: number) {
-    c.fillStyle = '#' + color.toString(16).padStart(6, '0')
-    c.fillRect(x, y, w, h)
-  }
-  const { skin, hair, name } = r
-  const shadow = tint(skin, 0.67),
-    deep = tint(skin, 0.34),
-    light = tint(skin, 1.23)
-  const ink = 0x191329,
-    cream = 0xfff9df
-  const laugh = expression === 'laugh',
-    wince = expression === 'cringe'
-  const shout = expression === 'shout',
-    wide = expression === 'wide' || shout
-  dot(skin, 0, 0, 32, 32)
-  dot(shadow, 0, 0, 32, 7)
-  dot(shadow, 0, 0, 2, 32)
-  dot(light, 2, 8, 1, 11)
-  dot(shadow, 30, 0, 2, 32)
-  dot(shadow, 0, 29, 32, 3)
-  dot(light, 11, 8, 9, 2)
-  for (const left of [true, false]) {
-    const x = left ? 5 : 20
-    const brow = name === 'Ginger' ? 0xa33518 : hair
-    const y = wide || (glance && left) ? 8 : laugh ? 10 : 11
-    dot(brow, x, y, 7, 2)
-    dot(brow, x + (left !== wince ? -1 : 6), y + 1, 2, 2)
-    if (shout || wince) dot(ink, left ? 10 : 19, y + 2, 3, 2)
-    dot(shadow, x - 1, 15, 9, 5)
-    if (blink || laugh || wince) {
-      dot(ink, x, 16, 7, 2)
-      dot(ink, x + 2, 15, 3, 1)
-      if (wince) dot(ink, left ? x : x + 5, 14, 2, 5)
-      if (laugh) dot(0x81f4ff, left ? 4 : 26, 18, 2, 3)
-    } else {
-      const top = wide ? 13 : 15
-      dot(ink, x, top - 1, 7, 1)
-      dot(cream, x, top, 7, 19 - top)
-      const pupil = x + 2 + glance * 2
-      dot(ink, pupil, wide ? 14 : 15, 3, wide ? 4 : 5)
-      dot(0xffffff, pupil, 15, 1, 1)
-    }
-    dot(tint(skin, 0.86), x - 1, 20, 7, 2)
-    dot(wince ? 0xff7761 : shadow, x, 21, 3, 1)
-    if (name === 'Ginger') for (let k = 0; k < 4; k++) dot(0xc25c36, x + k * 2, 20 + (k % 2) * 2, 1, 1)
-    if (name === 'Jersey') {
-      for (const row of [12, 20]) dot(ink, x - 2, row, 11, 1)
-      for (const col of [-2, 8]) dot(ink, x + col, 12, 1, 8)
-      dot(ink, 13, 15, 6, 1)
-      dot(ink, left ? 0 : 28, 14, 4, 1)
-      dot(0xbbeafa, x - 1, 13, 3, 1)
-    }
-  }
-  dot(shadow, 14, 17, 3, 4)
-  dot(deep, 14, 20, 5, 1)
-  dot(light, 15, 18, 3, 2)
-  if (name === 'Dev') {
-    dot(hair, 0, 26, 32, 6)
-    for (let n = 0; n < 3; n++) {
-      dot(hair, n * 3, 17 + n * 3, 4, 13 - n)
-      dot(hair, 28 - n * 3, 17 + n * 3, 4, 13 - n)
-    }
-    dot(hair, 10, 22, 12, 3)
-    dot(hair, 8, 23, 16, 3)
-    dot(tint(hair, 2.2), 10, 30, 12, 1)
-  } else if (name === 'Jersey') {
-    for (let x = 1; x < 32; x += 2) dot(deep, x, 29 - Math.floor(Math.abs(x - 16) / 4), 1, 2)
-  }
-  if (laugh || shout) {
-    dot(ink, 9, 23, 14, 6)
-    dot(cream, 10, 23, 12, 2)
-    dot(0xff655e, 12, 27, 8, 2)
-  } else if (wide) {
-    dot(ink, 13, 23, 6, 5)
-    dot(0xdf7669, 15, 27, 3, 1)
-  } else if (wince) {
-    dot(ink, 9, 23, 14, 5)
-    dot(cream, 10, 24, 12, 3)
-    dot(deep, 11, 25, 10, 1)
-  } else if (expression === 'smirk') {
-    dot(ink, 10, 24, 12, 3)
-    dot(cream, 11, 24, 10, 2)
-    dot(ink, 21, 22, 2, 3)
-  } else {
-    dot(name === 'Dev' ? 0xcf7957 : deep, 11, 25, 10, 1)
-    dot(ink, 11, 26, 10, 1)
-  }
-  return c
-}
-
 function cut(head: T.Group, r: Rider) {
   const { style, hair } = r
-  const high = tint(hair, 1.8),
+  const high = tint(hair, hair > 0x500000 ? 1.5 : 3.4),
     low = tint(hair, 0.66)
-  box(head, low, 0, 0.11, -0.23, 0.8, 0.63, 0.39)
+  if (style !== 'fade') box(head, low, 0, 0.11, -0.23, 0.8, 0.63, 0.39)
   box(head, hair, 0, 0.343, 0, 0.84, 0.25, 0.79)
   for (const side of [-1, 1]) {
     box(head, hair, side * 0.391, 0.2, 0.06, 0.094, 0.31, 0.53)
@@ -130,14 +33,22 @@ function cut(head: T.Group, r: Rider) {
     return
   }
   if (style === 'fade') {
-    box(head, hair, 0, 0.502, 0, 0.836, 0.371, 0.795)
-    box(head, high, 0, 0.676, 0, 0.729, 0.078, 0.69)
-    for (const side of [-1, 1]) {
-      box(head, 0x69402e, side * 0.43, 0.142, 0, 0.028, 0.089, 0.65)
-      box(head, 0xc87a4b, side * 0.448, 0.183, -0.126, 0.021, 0.027, 0.305, false, 0, -0.23)
-    }
-    for (let j = -3; j <= 3; j++)
-      box(head, j % 2 ? low : high, j * 0.116, 0.579, -0.392, 0.117, 0.22 + (j % 2) * 0.033, 0.059)
+    // Skin fades into hair a row at a time, then a sponge-curl top.
+    const blend = (k: number) => new T.Color(tint(r.skin, 0.72)).lerp(new T.Color(low), k).getHex()
+    for (let k = 0; k < 5; k++) box(head, blend(k / 5), 0, -0.2 + k * 0.1, -0.05, 0.81 + k * 0.007, 0.105, 0.75)
+    for (const side of [-1, 1])
+      box(head, 0xc87a4b, side * 0.425, 0.14, -0.14, 0.021, 0.03, 0.34, false, 0, -0.23)
+    for (let i = 0; i < 6; i++)
+      for (let j = 0; j < 6; j++) {
+        const x = (i - 2.5) * 0.146,
+          z = (j - 2.5) * 0.138
+        const curl = Math.sin(i * 4.1 + j * 7.3)
+        const color = curl > 0.3 ? tint(hair, 5.6) : curl < -0.4 ? hair : high
+        const crown = 0.63 - 0.32 * (x * x + z * z) + curl * 0.034
+        box(head, color, x, crown, z, 0.155, 0.17, 0.148, false, curl * 0.4)
+        if (i === 0 || i === 5) box(head, color, x * 1.14, 0.41 + curl * 0.02, z, 0.12, 0.25, 0.144)
+        if (j === 0 || j === 5) box(head, color, x, 0.41 - curl * 0.02, z * 1.17, 0.152, 0.25, 0.11)
+      }
     return
   }
   const locs = style === 'locs',
@@ -261,6 +172,18 @@ function shirt(body: T.Group, r: Rider, height: number) {
   panel(body, c, 0.72, height, 0, height / 2, 0.237)
 }
 
+type Act = {
+  phase: number
+  shout: boolean
+  laugh: boolean
+  beat: number
+  hit: number
+  bend: number
+  calling: boolean
+  exposed: boolean
+  riot: number
+  fumble: number
+}
 const up = new T.Vector3(0, 1, 0)
 const direction = new T.Vector3()
 function segment(mesh: T.Group, from: T.Vector3, to: T.Vector3) {
@@ -357,18 +280,8 @@ function arm(
   const pointing = 'age' in r && side === (r.name === 'Jay' || r.name === 'Z' ? 1 : -1)
   const finger = pointing ? group(hand) : null
   if (finger) box(finger, r.skin, 0, 0.082, 0.178, 0.084, 0.088, 0.231)
-  return (
-    t: number,
-    s: Ride,
-    phase: number,
-    shout: boolean,
-    laugh: boolean,
-    beat: number,
-    hit: number,
-    bend: number,
-    calling: boolean,
-    exposed: boolean,
-  ) => {
+  return (t: number, s: Ride, act: Act) => {
+    const { phase, shout, laugh, beat, hit, bend, calling, exposed, riot, fumble } = act
     if (call && screen) {
       call.visible = calling || exposed
       screen.visible = calling
@@ -379,6 +292,11 @@ function arm(
     const phone = call && !call.visible && (phase < 3 || phase === 4)
     const recording = camera && !!s.owned[3]
     if (item) item.visible = phone || mic || recording
+    if (item && dev) {
+      // Loud enough and the phone leaves his hand for a full spin.
+      item.position.y = Math.sin(fumble * Math.PI) * 0.92
+      item.rotation.z = fumble * Math.PI * 4
+    }
     if (flash) flash.visible = recording && (hit > 0.87 || Math.sin(t * 5) > 0.96)
     hand.rotation.set(0, 0, 0)
     elbow.set(side * (width / 2 + 0.116), h - 0.437, 0.107)
@@ -402,9 +320,10 @@ function arm(
       hand.rotation.z = -0.21 + beat * 0.14
     } else if (phone) {
       const scroll = phase === 2 || phase === 4
-      wrist.set(-0.217, h + (scroll ? 0.072 : -0.16) + beat * (scroll ? 0.047 : 0.012), 0.666)
+      const juggle = fumble ? 0.16 * Math.sin(t * 24) : 0
+      wrist.set(-0.217 + juggle, h - (scroll ? 0.1 : 0.17) + beat * (scroll ? 0.03 : 0.012), 0.7)
       elbow.z = 0.309
-      hand.rotation.set(scroll ? -0.07 + beat * 0.154 : -0.34, 0.223, -0.09)
+      hand.rotation.set(scroll ? -0.2 + beat * 0.12 : -0.34, 0.223, -0.09)
     } else if (recording) {
       elbow.set(0.606, h + 0.057, 0.371)
       wrist.set(0.6, h + 0.481 + beat * 0.04, 0.536)
@@ -421,10 +340,32 @@ function arm(
       elbow.set(side * 0.59, h - 0.006, 0.389)
       wrist.set(side * 0.287, h + 0.266, 0.514)
       hand.rotation.set(-0.29, side * 0.65, side * 0.482)
-    } else if (r.name === 'Jersey' && side === 1 && laugh) {
-      elbow.set(0.61, h - 0.21, 0.21)
-      wrist.set(0.877 + beat * 0.127, h - 0.09, 0.12)
-      hand.rotation.z = -1.14
+    } else if (r.name === 'Jersey' && laugh) {
+      // One arm presents Dev to the bus, the other asks for more.
+      if (side === 1) {
+        elbow.set(0.61, h - 0.21, 0.21)
+        wrist.set(0.9 + beat * 0.14, h - 0.07, 0.16)
+        hand.rotation.z = -1.14
+      } else {
+        elbow.set(-0.64, h + 0.1, 0.2)
+        wrist.set(-0.56, h + 0.36 + riot * 0.24 + beat * 0.17, 0.3)
+      }
+    } else if (r.name === 'Fluffy' && laugh && riot > 0.2) {
+      elbow.set(side * 0.86, h + 0.5, 0.12)
+      wrist.set(side * 0.4, h + 0.86 + beat * 0.03, 0.2)
+      hand.rotation.z = side * 0.9
+    } else if (r.name === 'Curtains' && laugh && side === 1) {
+      elbow.set(0.55, h - 0.12, 0.36)
+      wrist.set(0.1, h + 0.17 + beat * 0.02, 0.62)
+      hand.rotation.z = 1.2
+    } else if (r.name === 'Wavy' && laugh) {
+      const clap = Math.abs(Math.sin(t * (5 + riot * 6)))
+      elbow.set(side * 0.6, h - 0.3, 0.3)
+      wrist.set(side * (0.1 + clap * 0.32), h - 0.02, 0.64)
+    } else if (r.name === 'Fringe' && laugh && riot > 0.5) {
+      elbow.set(side * 0.72, h + 0.06, 0.18)
+      wrist.set(side * 0.52, h + 0.4, 0.06)
+      hand.rotation.z = side * 0.28
     } else if (r.name === 'Ginger' && bend) {
       // Bring the wrist down onto the fixed knee as the torso folds forward.
       const y = 0.204 + 0.31 * (0.5 + 0.5 * beat)
@@ -443,7 +384,7 @@ function arm(
     } else if (r.name === 'Mo' && s.owned[2]) {
       wrist.set(side * 0.17, h - 0.052 + side * beat * 0.172, 0.573)
     } else if (dev && (phase === 2 || phase === 4)) {
-      wrist.set(-0.056, h + 0.121 + Math.sin(19 * t) * 0.109, 0.59)
+      wrist.set(-0.056, h - 0.06 + Math.sin(19 * t) * 0.06, 0.66)
       elbow.z = 0.312
     }
     segment(upper, shoulder, elbow)
@@ -534,10 +475,6 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
       box(head, r.hair, 0, -0.358, 0.1, 0.71, 0.147, 0.58)
       for (const side of [-1, 1]) box(head, r.hair, side * 0.392, -0.239, 0.17, 0.032, 0.251, 0.409)
     }
-    const jaw = group(head, 0, -0.169, 0.407)
-    box(jaw, 0x281524, 0, -0.081, 0, 0.337, 0.167, 0.058)
-    box(jaw, 0xfff4dd, 0, -0.028, 0.031, 0.306, 0.055, 0.015)
-    box(jaw, 0xf26462, 0, -0.139, 0.033, 0.212, 0.052, 0.015)
     // Upload one sprite sheet per rider. Blinks and reactions only change UVs.
     const sheet = canvas(faces.length * 32, 128)
     const glance = dev ? -1 : -Math.sign(x)
@@ -549,12 +486,26 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
     })
     const map = panel(head, sheet, 0.786, 0.783, 0, 0, 0.389).material.map!
     map.repeat.set(1 / faces.length, 0.25)
+    const act = {} as Act
     const arms = [-1, 1].map((side) => arm(limbs.add, body, r, side, h, width))
-    return (t: number, s: Ride, phase: number, level: number, hit: number, inhale: number, mega: number) => {
+    let since = 9,
+      squash = 0,
+      speed = 0
+    return ({ t, dt, level, inhale, mega, shock, hit: called }: Moment, s: Ride, phase: number) => {
+      // The front row fires on the tap. Everyone else waits for the wave to reach their seat.
+      since += dt
+      if (front ? shock.fired : shock.passes(z)) {
+        since = 0
+        speed += (front ? 5.2 : dev ? -7.4 : -5.8) * (0.6 + level * 0.13) * (front ? 1 : shock.power)
+      }
+      speed -= (squash * 620 + speed * 16) * dt
+      squash = Math.max(-0.3, Math.min(0.3, squash + speed * dt))
+      const hit = front ? called : Math.max(0, 1 - since * 1.42)
       const wince = remaining > 0 && reaction === 0
       if (dev && (duel.active !== -1 || remaining > 0)) phase = 0
       const crash = phase === 5,
-        beat = Math.sin(t * 12 + i * 1.71)
+        beat = Math.sin(t * 12 + i * 1.71),
+        riot = Math.max(0, Math.min(1, (level - 1) / 4))
       const slot = front ? speech.front : speech.back
       const talking = slot.rider === i && slot.time > 0
       const answer =
@@ -566,48 +517,47 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
       const laugh =
         !dev &&
         !front &&
+        since > 0.16 &&
         (talking ||
           crash ||
           mega > 0.09 ||
           phase >= 3 ||
+          (level >= 1 && hit > 0.05) ||
           (level >= 2 && Math.sin(t * 3.4 + i) > 1.04 - level * 0.36))
+      // Ginger folds onto his knees, comes up for air, sees Dev and goes again.
       const bend =
         tall && laugh
-          ? Math.max(mega, crash ? Math.sin(Math.PI * (1 - s.crash / 2.4)) : talking ? 0.59 : 0)
+          ? Math.max(mega, crash ? Math.sin(Math.PI * (1 - s.crash / 2.4)) : talking ? 0.62 : 0.15 + riot * 0.6) *
+            (0.62 + 0.38 * Math.sin(t * 3.7))
           : 0
       const shake = laugh || answer || crash ? 0.053 + level * 0.007 : 0.009
       const sway = Math.sin(t * 2.4 + i)
-      const sink = dev && (phase === 4 || mega > 0.1)
-      body.position.y = 0.71 + Math.abs(beat) * shake + (dev && crash ? 0.191 : sink ? -0.212 : 0)
+      const sink = dev && phase === 4
+      const strain = front ? inhale ** 2 : 0
+      body.scale.set(
+        1 - squash * 0.5 + strain * 0.15 + Math.sin(t * 61) * strain * 0.02,
+        1 + squash + strain * 0.05,
+        1 - squash * 0.5 + strain * 0.15,
+      )
+      body.position.y =
+        0.71 + Math.abs(beat) * shake + riot * (laugh ? 0.05 : 0) + (dev && crash ? 0.191 : sink ? -0.2 : 0)
       body.rotation.z = sway * (shake + 0.017) + beat * shake * 0.52
       body.rotation.x = front
-        ? (talking ? 0.25 : 0) + hit * 0.29 - inhale * 0.276
+        ? (talking ? 0.25 : 0) + hit * 0.34 - inhale * 0.3
         : dev
-          ? crash
-            ? -0.28
-            : sink
-              ? 0.306
-              : phase === 3
-                ? 0.155
-                : phase === 2
-                  ? 0.197 + 0.031 * beat
-                  : -hit * 0.181
-          : bend * 0.82 + beat * shake - hit * 0.118
-      body.rotation.y = i === 1 && laugh ? 0.22 : front && talking ? -Math.sign(x) * 0.18 : 0
-      head.position.y = neck + 0.014 * Math.sin(4 * t + i) - (sink ? 0.049 : 0)
+          ? (crash ? -0.28 : phase === 3 ? 0.1 : phase === 2 ? 0.06 + 0.02 * beat : 0) -
+            hit * (0.09 + level * 0.035) -
+            mega * 0.12
+          : bend * 0.74 + beat * shake - hit * (0.1 + level * 0.02)
+      body.rotation.y = i === 1 && laugh ? 0.3 : front && talking ? -Math.sign(x) * 0.18 : 0
+      head.position.y = neck + 0.014 * Math.sin(4 * t + i) - (sink ? 0.16 : 0)
       head.rotation.x = dev
-        ? phase === 0
-          ? 0.104
-          : phase === 2
-            ? 0.226
-            : phase === 4
-              ? 0.196
-              : crash
-                ? -0.2 + beat * 0.113
-                : 0
-        : laugh || answer
-          ? -0.127
-          : 0.012
+        ? [0.05, 0, 0.12, 0.04, -0.02, -0.2 + beat * 0.113][phase] - hit * 0.14
+        : laugh
+          ? -0.1 - bend * 0.62 + beat * 0.05 * riot
+          : answer
+            ? -0.127
+            : 0.012
       const glanceBack = Math.max(0, Math.sin(t * 1.5 + i * 2.67))
       head.rotation.y = front
         ? Math.sign(x) * (answer ? 0.123 : 0.558 + glanceBack * 0.934)
@@ -621,14 +571,17 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
                 : 0.037 * sway
           : -x * (laugh ? 0.208 : 0.056) + 0.114 * sway
       if (dev) {
-        body.position.x = -0.119 * duck
+        body.position.x = -0.119 * duck + (crash ? Math.sin(t * 47) * 0.022 : 0)
         body.position.y -= 0.39 * duck
         body.position.z = -0.576 * duck
         body.rotation.z -= duck * 0.077
         if (reaction === 2 && remaining > 0)
           body.position.y += Math.sin(remaining * Math.PI * 2) * remaining * 0.32
-        if (wince) head.rotation.z = Math.sin(remaining * 35) * remaining * 0.25
-        else head.rotation.z = 0
+        head.rotation.z = wince
+          ? Math.sin(remaining * 35) * remaining * 0.25
+          : phase === 2
+            ? 0.05 * Math.sign(Math.sin(t * 9))
+            : 0
       } else if (tall) {
         body.position.z = duck * 1.525
         body.position.y -= duck * 0.48
@@ -636,28 +589,45 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
         body.rotation.z += duck * 0.08
       }
       const look = dev ? phase === 1 : !front && sway >= 0.09
+      const stunned = !front && since < 0.3 && !crash && (level > 0 || !dev)
+      const chatter = Math.sin(t * 23 + i * 2) > 0
       const expression: Expression = dev
-        ? (wince || sink) && !crash
+        ? wince
           ? 'cringe'
-          : hit > 0.716 && phase < 3
+          : stunned && phase < 4
             ? 'wide'
             : devFaces[phase]
-        : answer
-          ? 'shout'
-          : laugh
-            ? 'laugh'
-            : hit > 0.49
+        : strain > 0.02
+          ? 'puff'
+          : answer
+            ? chatter || talking
+              ? 'shout'
+              : 'ohh'
+            : stunned
               ? 'wide'
-              : sway > 0.28
-                ? 'idle'
-                : 'smirk'
-      const blink = (t + i * 0.795) % 4.13 < 0.102
+              : laugh
+                ? i === 1 && Math.sin(t * 2.3) > 0
+                  ? 'ohh'
+                  : chatter && (riot > 0.2 || crash || mega > 0)
+                    ? 'howl'
+                    : 'laugh'
+                : sway > 0.28
+                  ? 'idle'
+                  : 'smirk'
+      const blink = (t + i * 0.795) % 4.13 < (dev && phase === 0 ? 0.24 : 0.102)
       const row = (blink ? 2 : 0) + (look ? 1 : 0)
       map.offset.set(faces.indexOf(expression) / faces.length, (3 - row) * 0.25)
-      jaw.visible = expression === 'laugh' || expression === 'shout'
-      jaw.scale.y = 1.02 + beat * 0.263
-      for (const move of arms)
-        move(t, s, phase, answer, laugh, beat, hit, bend, duel.active === 1, reaction === 1 && remaining > 0)
+      act.phase = phase
+      act.shout = answer
+      act.laugh = laugh
+      act.beat = beat
+      act.hit = hit
+      act.bend = bend
+      act.calling = duel.active === 1
+      act.exposed = reaction === 1 && remaining > 0
+      act.riot = riot
+      act.fumble = dev && level >= 3 && since < 0.62 ? since / 0.62 : 0
+      for (const move of arms) move(t, s, act)
     }
   })
   const buds = earbuds(heads[0])
@@ -666,23 +636,14 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
     reaction = move
     remaining = 1
   }
-  function animate(
-    t: number,
-    dt: number,
-    s: Ride,
-    level: number,
-    hit: number,
-    inhale: number,
-    mega: number,
-    close: boolean,
-  ) {
-    remaining = Math.max(0, remaining - dt)
-    duck = Math.max(0, Math.min(1, duck + dt * (duel.active === 2 ? 2.9 : -6.2)))
+  function animate(m: Moment, s: Ride, close: boolean) {
+    remaining = Math.max(0, remaining - m.dt)
+    duck = Math.max(0, Math.min(1, duck + m.dt * (duel.active === 2 ? 2.9 : -6.2)))
     buds(duel.active === 0, reaction === 0 ? remaining : 0)
     hands.count = close ? rearLimbs : limbs.blocks.length
     frontRow.visible = !close
     const phase = mood(s)
-    for (let i = 0; i < (close ? 7 : rides.length); i++) rides[i](t, s, phase, level, hit, inhale, mega)
+    for (let i = 0; i < (close ? 7 : rides.length); i++) rides[i](m, s, phase)
   }
   return { animate, heads, broken }
 }

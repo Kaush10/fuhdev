@@ -1,9 +1,13 @@
 import * as T from 'three'
-import { box, canvas, group, panel, weld } from './blocks'
+import { box, canvas, decal, group, panel, weld } from './blocks'
+import { center, plate } from './glyphs'
+import { prints } from './prints'
 import { stops, type Trip } from '../route'
+import { routes } from '../data/economy'
 import { toys } from './toys'
 import { cabinGear } from './gear'
 import { rearview } from './passengers'
+import type { Moment } from './effects'
 import type { Ride } from '../game'
 
 const navy = 0x142749,
@@ -25,36 +29,26 @@ function seat(parent: T.Group, x: number, y: number, z: number, angle: number) {
     box(g, gold, side * 0.38, 1.618, -0.455, 0.09, 0.173, 0.112)
   }
   box(g, gold, 0, 1.714, -0.455, 0.84, 0.086, 0.112)
-  for (let row = 0; row < 4; row++)
-    for (let k = -2; k <= 2; k++) {
-      const color = [0x1b4591, 0x2ca3e7, 0x2659aa, 0x53cacc][(row + 2 * k + 4) % 4]
-      for (const z of [-0.273, -0.565])
-        box(
-          g,
-          color,
-          k * 0.164 + (row % 2) * 0.05,
-          0.769 + row * 0.176,
-          z,
-          0.074,
-          0.123,
-          0.022,
-          false,
-          k % 2 ? 0.54 : -0.54,
-        )
-    }
+  decal(g, prints.fabric, 0, 1.065, -0.274, 0.9, 0.83)
+  decal(g, prints.cushion, 0, 0.663, 0.02, 0.9, 0.88, 0, -Math.PI / 2)
+  decal(g, x > 0 ? prints.scratched : prints.shell, 0, 1.049, -0.562, 0.88, 0.85, Math.PI)
   weld(g)
 }
 
-function placard(parent: T.Group, text: string, bg: string, x: number, z: number) {
-  const c = canvas(128, 24)
-  c.fillStyle = bg
-  c.fillRect(0, 0, 128, 24)
-  c.fillStyle = '#fff6de'
-  c.font = 'bold 16px monospace'
-  c.textAlign = 'center'
-  c.fillText(text, 64, 18)
-  panel(parent, c, 2.1, 0.39, x, 3.275, z, true).rotation.y = x > 0 ? -Math.PI / 2 : Math.PI / 2
-}
+const placards = {
+  far: ['corn', 'squirrel', 'boba', 'quiet', 'tutor'],
+  near: ['roommate', 'hearing', 'lost', 'map', 'illini'],
+} as const
+// What the destination sign adds after each yell, by volume tier.
+export const complaints = [
+  'QUIET RIDE',
+  'SHHHHHH!',
+  'INDOOR VOICES',
+  'MIND THE GLASS',
+  'BUS IS SCARED',
+  'DRIVER HAS QUIT',
+  'URBANA SAYS HI',
+]
 
 export function interior(bus: T.Group, dev: T.Group) {
   const seats = group(bus),
@@ -65,12 +59,23 @@ export function interior(bus: T.Group, dev: T.Group) {
     light = group(roof),
     pa = group(bus),
     speaker = group(far)
-  const straps: T.Group[] = []
+  const straps: { strap: T.Group; z: number; swing: number; speed: number }[] = []
   box(bus, 0x2e415b, 0, -0.095, 0, 5.2, 0.18, 13)
-  for (let i = -15; i <= 15; i++) box(bus, i % 2 ? 0x4d617a : 0x1e3246, i * 0.062, 0.009, 0, 0.028, 0.019, 13)
-  for (let j = -3; j <= 3; j++) {
-    box(bus, navy, 0, 0.021, j * 1.83, 1.68, 0.018, 0.041)
-    for (const side of [-1, 1]) box(bus, steel, side * 0.615, 0.032, j * 1.83, 0.037, 0.012, 0.037)
+  for (let i = -2; i <= 2; i++) {
+    const z = i * 2.6
+    decal(bus, prints.ribs, 0, 0.006, z, 1.36, 2.6, 0, -Math.PI / 2)
+    decal(
+      roof,
+      prints[i === 0 ? 'hatch' : i === -2 || i === 1 ? 'vent' : 'ceiling'],
+      0,
+      3.822,
+      z,
+      5.12,
+      2.6,
+      0,
+      Math.PI / 2,
+    )
+    for (const side of [-1, 1]) decal(bus, prints.floor, side * 1.61, 0.004, z, 1.88, 2.6, 0, -Math.PI / 2)
   }
   for (const side of [-1, 1]) {
     box(bus, gold, side * 0.694, 0.023, 0, 0.044, 0.02, 12)
@@ -84,13 +89,10 @@ export function interior(bus: T.Group, dev: T.Group) {
     box(wall, 0x1963ac, side * 2.214, 3.004, 0, 0.062, 0.091, 13)
     for (let i = -2; i <= 2; i++) {
       const z = i * 2.58
-      placard(
-        wall,
-        ['RIDE MTD', 'GO ILLINI!', '22  /  MTD', 'NO YELLING', 'GREEN ST'][i + 2],
-        ['#0754af', '#df4216', '#0c875c', '#bd281e', '#0450ac'][i + 2],
-        side * 2.2,
-        z,
-      )
+      const yaw = (-side * Math.PI) / 2
+      box(wall, navy, side * 2.212, 3.37, z, 0.024, 0.655, 2.29)
+      decal(wall, prints[placards[side > 0 ? 'near' : 'far'][i + 2]], side * 2.194, 3.37, z, 2.2, 0.572, yaw, 0, true)
+      decal(wall, prints[i % 2 ? 'heater' : 'wall'], side * 2.414, 0.46, z, 2.58, 0.92, yaw)
       box(wall, navy, side * 2.5, 1.94, z - 1.25, 0.16, 1.97, 0.168)
       box(wall, steel, side * 2.4, 1.94, z - 1.25, 0.036, 1.96, 0.06)
       box(wall, navy, side * 2.5, 2.57, z, 0.072, 0.062, 2.58)
@@ -100,7 +102,7 @@ export function interior(bus: T.Group, dev: T.Group) {
     for (const z of [-2.46, 0.49, 4.22]) {
       const pole = side * (z < -2 ? 2.19 : 1.98)
       box(wall, steel, pole, 1.91, z, 0.083, 3.82, 0.087)
-      box(wall, 0xf1ffff, pole - side * 0.04, 1.91, z + 0.037, 0.025, 3.78, 0.012, true)
+      box(wall, 0xd3e9f4, pole - side * 0.04, 1.91, z + 0.037, 0.025, 3.78, 0.012, true)
       box(wall, navy, pole, 1.28, z, 0.139, 0.32, 0.14)
       box(wall, 0xf85822, pole, 1.28, z + 0.078, 0.085, 0.123, 0.054)
     }
@@ -113,7 +115,7 @@ export function interior(bus: T.Group, dev: T.Group) {
       box(rails, steel, side * 1.21, 3.607, z, 0.047, 0.384, 0.06)
       if (i < 2 || i === 5 || (side > 0 && i === 4)) continue
       const strap = group(rails, side * 1.21, 3.416, z)
-      straps.push(strap)
+      straps.push({ strap, z, swing: 0, speed: 0 })
       box(strap, navy, 0, -0.042, 0, 0.113, 0.203, 0.105)
       box(strap, gold, 0, -0.157, 0, 0.105, 0.126, 0.093)
       for (const a of [-1, 1]) box(strap, gold, 0.074 * a, -0.27, 0, 0.062, 0.247, 0.078, false, 0.41 * a)
@@ -160,7 +162,7 @@ export function interior(bus: T.Group, dev: T.Group) {
     seat(seats, side * 1.22, 0, 1.41, Math.PI + side * 0.589)
     seat(seats, side * 1.42, 0, 3, Math.PI + side * 0.883)
   }
-  box(roof, 0xb3c9d6, 0, 3.944, 0, 5.17, 0.235, 13)
+  box(roof, 0x8c92ad, 0, 3.944, 0, 5.17, 0.235, 13)
   box(bus, 0x305175, 0, 0.405, -5.44, 5.12, 0.8, 2.09)
   box(bus, navy, 0, 1.11, -6.36, 5.1, 2.28, 0.22)
   box(bus, navy, 0, 3.71, -6.36, 5.1, 0.43, 0.22)
@@ -185,11 +187,7 @@ export function interior(bus: T.Group, dev: T.Group) {
   box(speaker, 0x1a2034, 0, 0, 0.045, 0.457, 0.373, 0.177)
   for (let i = -3; i <= 3; i++) box(speaker, 0x475470, 0, i * 0.043, 0.14, 0.39, 0.015, 0.011)
   box(speaker, 0xff4825, 0, 0, 0.157, 0.165, 0.117, 0.031, true)
-  const brand = canvas(24, 13)
-  brand.fillStyle = '#ffffff'
-  brand.font = 'bold 12px monospace'
-  brand.fillText('JBL', 1, 11)
-  panel(speaker, brand, 0.155, 0.083, 0, 0, 0.18, true)
+  panel(speaker, plate('JBL', '#ffffff', '#ff4825', 1), 0.155, 0.083, 0, 0, 0.18, true)
   const { mirror, glance } = rearview(roof)
   const gear = cabinGear(bus, seats)
   const cord = group(bus)
@@ -263,46 +261,62 @@ export function interior(bus: T.Group, dev: T.Group) {
     box(cab, steel, 1.73, 1.97, z, 0.083, 3.86, 0.078)
     box(cab, gold, 1.73, 1.7, z, 0.115, 1.52, 0.1)
   }
-  const fleet = canvas(192, 24)
+  const fleet = canvas(100, 13)
   fleet.fillStyle = '#1552a6'
-  fleet.fillRect(0, 0, 192, 24)
-  fleet.fillStyle = '#fffbea'
-  fleet.font = 'bold 18px monospace'
-  fleet.fillText('MTD  •  2247', 34, 19)
-  panel(chassis, fleet, 3.056, 0.387, 2.598, -0.322, -0.031, true).rotation.y = Math.PI / 2
+  fleet.fillRect(0, 0, 100, 13)
+  center(fleet, 'MTD • 2247', 50, 3, '#fffbea')
+  panel(chassis, fleet, 3.056, 0.397, 2.598, -0.322, -0.031, true).rotation.y = Math.PI / 2
+  // Both LED signs hold every message in one texture and slide between rows.
+  function led(rows: string[], w: number) {
+    const c = canvas(w, rows.length * 13)
+    rows.forEach((row, i) => {
+      c.fillStyle = '#170b0b'
+      c.fillRect(0, i * 13, w, 13)
+      c.fillStyle = '#2c1510'
+      for (let x = 0; x < w; x += 2) for (let y = 0; y < 13; y += 2) c.fillRect(x, i * 13 + y, 1, 1)
+      center(c, row, w / 2, i * 13 + 3, '#ffb52b')
+    })
+    return c
+  }
+  const blind = group(chassis, 2.6, 3.79, 4.36)
+  box(blind, 0x0d1630, 0, 0, 0, 0.09, 0.46, 2.86)
+  const destination = panel(
+    blind,
+    led(
+      routes.map((r) => r.line),
+      76,
+    ),
+    2.7,
+    0.36,
+    0.052,
+    0,
+    0,
+    true,
+  )
+  destination.rotation.y = Math.PI / 2
+  const line = destination.material.map!
+  line.repeat.set(1, 1 / routes.length)
   const marquee = group(roof, 0, 3.442, 1.558)
-  box(marquee, 0x13223b, 0, 0, 0, 2.92, 0.438, 0.172)
-  const sign = canvas(160, stops.length * 20)
-  sign.fillStyle = '#160d1a'
-  sign.fillRect(0, 0, sign.canvas.width, sign.canvas.height)
-  sign.font = 'bold 17px monospace'
-  sign.textAlign = 'center'
-  sign.shadowBlur = 4
-  stops.forEach((label, i) => {
-    sign.fillStyle = '#ffc142'
-    sign.shadowColor = '#ff7000'
-    sign.fillText(label, 80, i * 20 + 16, 142)
-  })
-  sign.shadowBlur = 0
-  sign.fillStyle = '#180b1c38'
-  for (let x = 0; x < 160; x += 3) sign.fillRect(x, 0, 1, sign.canvas.height)
-  const led = panel(marquee, sign, 2.77, 0.359, 0, 0, 0.091, true)
-  const map = led.material.map!
-  map.repeat.set(1, 1 / stops.length)
+  box(marquee, 0x0f1a30, 0, 0, 0, 2.95, 0.47, 0.172)
+  box(marquee, 0x31456b, 0, 0.226, 0.012, 2.95, 0.028, 0.172)
+  const messages = [...stops, ...complaints, 'ENCORE! ENCORE!']
+  const map = panel(marquee, led(messages, 100), 2.8, 0.372, 0, 0, 0.091, true).material.map!
+  map.repeat.set(1, 1 / messages.length)
+  // A lamp on the route map moves with the real bus.
+  const here = group(near, 2.185, 3.304, 0)
+  box(here, 0xff3b24, 0, 0, 0, 0.02, 0.115, 0.115, true)
+  box(here, 0xfff2c4, -0.012, 0, 0, 0.02, 0.05, 0.05, true)
   function frame(
-    t: number,
+    m: Moment,
     s: Ride,
-    level: number,
-    hit: number,
     cut: boolean,
     close: boolean,
     event: number,
     remaining: number,
     portrait: boolean,
     trip: Trip,
-    overcharge: number,
-    pulse: number,
   ) {
+    const { t, dt, level, hit, pulse, mega, shock } = m
     chassis.visible = cut
     roof.visible = near.visible = !cut
     rails.visible = marquee.visible = !close
@@ -310,7 +324,10 @@ export function interior(bus: T.Group, dev: T.Group) {
     if (!cut && !close) glance(t, s, level, event === 2, portrait, pulse)
     mirror.visible = seats.visible = !close
     gear(s, pulse, hit)
-    if (cut) for (const wheel of wheels) wheel.rotation.x = trip.distance / 0.67
+    if (cut) {
+      line.offset.y = 1 - (s.route + 1) / routes.length
+      for (const wheel of wheels) wheel.rotation.x = trip.distance / 0.67
+    }
     for (const { door, side } of doors) door.position.z = 5.22 + side * (0.47 + trip.doors * 0.75)
     cord.visible = string.visible = !close
     if (cord.visible) {
@@ -321,7 +338,7 @@ export function interior(bus: T.Group, dev: T.Group) {
       string.scale.y = 3.63 - cord.position.y
       sparks.visible = event === 0
       sparks.rotation.z = t * 0.873
-      cord.rotation.z = (0.043 + tug * 0.28) * Math.sin(t * 7)
+      cord.rotation.z = (0.043 + tug * 0.28 + hit * level * 0.05) * Math.sin(t * 7)
       cord.scale.setScalar(event === 0 ? 1.26 + Math.sin(t * 8) * 0.085 : portrait ? 1.21 : 1)
     }
     crowd.visible = event === 1
@@ -329,7 +346,7 @@ export function interior(bus: T.Group, dev: T.Group) {
     if (crowd.visible)
       for (let i = 0; i < waves.length; i++) waves[i].rotation.z = -0.46 + Math.sin(t * 10 + i) * 0.53
     light.visible =
-      overcharge > 0.25
+      mega > 0.25
         ? Math.sin(t * 38) > -0.34
         : level < 2 || hit < 0.16 || Math.sin(t * 37) > -0.94 + level * 0.117
     pa.visible = !!s.owned[8]
@@ -341,20 +358,21 @@ export function interior(bus: T.Group, dev: T.Group) {
     const rattle = level >= 3 ? hit * Math.sin(t * 68) * 0.026 : 0
     near.position.x = rattle
     far.position.x = -rattle
-    const bump = Math.max(0, Math.sin(t * 1.34)) ** 14
-    if (!close && !cut)
-      for (let i = 0; i < straps.length; i++) {
-        const strap = straps[i]
-        const swing =
-          0.107 * Math.sin(t * 3 + i / 4) +
-          (0.175 + level * 0.125) * hit * Math.sin(t * 17 - i * 0.433) +
-          bump * 0.169 +
-          trip.dip * 0.35 +
-          overcharge * Math.sin(t * 26 - i * 0.48) * 1.28
-        strap.rotation.x = swing
-        strap.rotation.z = swing * 0.816
-      }
-    if (!cut && !close) map.offset.y = 1 - (trip.stop + 1) / stops.length
+    // Each strap is a damped pendulum, kicked as the yell passes it.
+    const lean = trip.dip * 1.6 + Math.max(0, Math.sin(t * 1.34)) ** 14 * 0.7 + 0.32 * Math.sin(t * 2.1)
+    for (const s of straps) {
+      if (shock.passes(s.z)) s.speed -= shock.power * (1.4 + level * 1.15)
+      s.speed += (lean - s.swing * 34 - s.speed * 1.5) * dt
+      s.swing = Math.max(-1.5, Math.min(1.5, s.swing + s.speed * dt))
+      s.strap.rotation.x = s.swing
+      s.strap.rotation.z = s.swing * 0.42 * Math.sin(t * 5 + s.z)
+    }
+    if (cut || close) return
+    const chant = s.encore > 0 && Math.sin(t * 9) > -0.2
+    const row = chant ? messages.length - 1 : hit > 0.12 && level > 0 ? stops.length + level : trip.stop
+    map.offset.y = 1 - (row + 1) / messages.length
+    here.visible = trip.boarding || Math.sin(t * 6) > -0.5
+    here.position.z = 2.58 + ((8.5 + 12 * trip.stop) / 100 - 0.5) * 2.2
   }
   return { frame, eventTargets, props }
 }

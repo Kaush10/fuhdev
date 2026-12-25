@@ -9,45 +9,60 @@ export const lines = [
     "CAN'T HEAR YOU!",
     "YEAH MOM, I'M ON GREEN ST...",
     'NOBODY HERE.',
+    'I SEE YOU. STOP.',
+    'JUST CHECKING EMAIL...',
+    'LA LA LA LA LA',
+    'I AM A SEAT.',
+    'I PAY TUITION FOR THIS.',
+    "I'M TRANSFERRING TO PURDUE!",
   ],
-  ["HE'S FAKE TEXTING!", 'BRO. LOOK UP.', "SCREEN'S OFF!!"],
-  ['MY KNEES!!', "I CAN'T BREATHE!", 'ANC SHATTERED!', 'WE STILL SEE YOU!'],
-  ['PULL THE CORD!!', 'WALKING IS FREE.'],
-  ["WE'RE ON THE 22 BRO...", 'WRONG BUS?'],
+  ["HE'S FAKE TEXTING!", 'BRO. LOOK UP.', "SCREEN'S OFF!!", 'DO IT AGAIN!!', "HE'S CRACKING!"],
+  ['MY KNEES!!', "I CAN'T BREATHE!", 'ANC SHATTERED!', 'WE STILL SEE YOU!', "I'M ON THE FLOOR!!"],
+  ['PULL THE CORD!!', 'WALKING IS FREE.', 'IS THE FLOOR MOVING?'],
+  ["WE'RE ON THE 22 BRO...", 'WRONG BUS?', 'WE LIVE HERE NOW.'],
   ['THAT ECHO THO.', 'THE GLASS MOVED!'],
-  ['HE BLINKED!', 'SEND THE CLIP!'],
+  ['HE BLINKED!', 'SEND THE CLIP!', 'MY EARS QUIT.'],
   ['FUH YOU DEV!', 'OHHH!!', 'WHAT MODE?!', 'HI MRS. DEV!', 'FOUND YOU!'],
   ['FUH YOU DEV!', 'RUN IT BACK!'],
   ['FUH YOU DEV!', 'AGAIN!!'],
   ['FUH YOU DEV!', 'GOT IT IN 0.5!'],
 ]
 
+// Rider and line for each new volume tier, then small talk that gets rowdier past 95 dB.
+const louder = [[0, 0], [4, 0], [1, 3], [3, 2], [5, 1], [6, 2], [2, 4]]
+const calm = [[1, 0], [6, 0], [4, 1], [3, 1], [5, 0], [1, 1]]
+const rowdy = [[1, 4], [2, 1], [3, 0], [4, 2], [6, 1], [2, 4]]
+const comebacks = [0, 1, 2, 10, 11]
+
 export function banter() {
-  const front = { rider: 7, line: 0, time: 0 }
-  const back = { rider: 0, line: 0, time: 0 }
+  const front = { rider: 7, line: 0, time: 0, pinned: false }
+  const back = { rider: 0, line: 0, time: 0, pinned: false }
   let turn = 0,
     reply = 0,
     comeback = 0
-  function say(rider: number, line: number, time = 1.7) {
-    back.rider = rider
-    back.line = line
-    back.time = time
+  function say(rider: number, line: number, time = 1.7, pinned = false) {
+    Object.assign(back, { rider, line, time, pinned })
   }
+  const busy = () => back.pinned && back.time > 0
   return {
     front,
     back,
     defend(move: number) {
-      say(0, 3 + move, 3.5)
+      say(0, 3 + move, 3.5, true)
     },
     breakMove(move: number) {
-      say(move === 1 ? 1 : 2, move === 2 ? 3 : 2, 2.3)
+      say(move === 1 ? 1 : 2, move === 2 ? 3 : 2, 2.3, true)
       front.rider = 7
       front.line = 2 + move
       front.time = 1.3
     },
     tier(level: number) {
-      if (back.line >= 2 && back.time > 0) return
-      if (back.rider !== 0 || back.time <= 0) say([0, 4, 1, 3, 5, 6, 2][level], 0)
+      const [rider, line] = louder[level]
+      if (!busy() && (back.rider !== 0 || back.time <= 0)) say(rider, line)
+    },
+    // Each crack in Dev's composure gets its own denial.
+    mood(stage: number) {
+      if (!busy()) say(0, 5 + stage, 2.1, true)
     },
     call(result: ReturnType<typeof yell>) {
       const lead = front.time < 0.62 ? turn++ % 4 : undefined
@@ -56,12 +71,14 @@ export function banter() {
         front.line = result.jackpot || result.echo > 1 ? 1 : 0
         front.time = 1.04
       }
-      if (back.time > 0 && back.line >= 2) return lead
-      if (result.jackpot) say(0, comeback++ % 3, 2.4)
-      else if (back.rider !== 0 || back.time <= 0) {
+      if (result.jackpot) say(0, comebacks[comeback++ % comebacks.length], 2.4)
+      else if (!busy() && (back.rider !== 0 || back.time <= 0)) {
         if (result.mega) say(2, reply++ % 2)
         else if (result.echo > 1) say(1 + (reply++ % 6), result.echo >= 5 ? 1 : 0)
-        else if (back.time <= 0 && lead === 0) say(1 + (reply++ % 6), 0)
+        else if (back.time <= 0 && lead === 0) {
+          const [rider, line] = (result.db < 95 ? calm : rowdy)[reply++ % 6]
+          say(rider, line)
+        }
       }
       return lead
     },

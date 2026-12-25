@@ -22,9 +22,11 @@ import {
 import { fmt, routes } from './data/economy'
 import { stops } from './route'
 import { cameras, createScene } from './render/scene'
-import { portrait as devPortrait } from './render/characters'
+import { tierColors } from './render/effects'
+import { portrait as devPortrait } from './render/faces'
 import { audioEngine } from './audio/engine'
 import { drawer, el, label, modal } from './drawer'
+import { marquee, meter } from './leds'
 import { logo } from './logo'
 
 const { state: s, seconds, offline } = restore()
@@ -50,6 +52,14 @@ function play(view: NonNullable<typeof scene>) {
   const trigger = el('#yell')
   const tactic = el('#tactic')
   let db = volume(s)
+  const sign = marquee(el('#sign'))
+  const blind = marquee(el('#doors canvas'))
+  const vu = meter(el('#vu'))
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const ink = (tier: number) => '#' + tierColors[tier].toString(16)
+  function kick(selector: string, transform: string[], duration: number) {
+    if (!still) el(selector).animate({ transform }, { duration, easing: 'ease-out' })
+  }
   function showTactic() {
     tactic.hidden = duel.active < 0
     if (tactic.hidden) return
@@ -62,6 +72,7 @@ function play(view: NonNullable<typeof scene>) {
   function prize(amount: number) {
     el('#prize').textContent =
       (s.encore ? 'ENCORE BREAK!' : 'CRASH OUT!') + ' +' + fmt(amount) + ' Aura jackpot'
+    sign.flash(s.encore ? 'ENCORE BREAK!' : 'DEV CRASHED OUT!', '#ff7a5c', 2.2)
     audio.ding()
   }
   function counter(action: Action) {
@@ -109,14 +120,17 @@ function play(view: NonNullable<typeof scene>) {
     checkAchievements()
     if (reset) {
       audio.brakes()
+      audio.fare()
       cam = 0
       golden.end()
       duel.step(0, volume(s))
       showTactic()
       echo = echoWindow(s)
       toast('All aboard • ' + routes[s.route].line)
+      board()
     } else audio.ding()
     hud()
+    updateStop()
     audio.mix(level)
     save(s)
   })
@@ -127,13 +141,37 @@ function play(view: NonNullable<typeof scene>) {
     clearTimeout(timeout)
     timeout = window.setTimeout(() => (message.hidden = true), 1830)
   }
+  // The doors shut on the old line and open on the new one.
+  const doors = el('#doors')
+  function board() {
+    if (still) return
+    const { line, color } = routes[s.route]
+    doors.hidden = false
+    blind.say(line, color, 'ALL ABOARD!')
+    ;[-101, 101].forEach((away, i) => {
+      const shut = 'translateX(' + away + '%)'
+      const slide = doors.children[i].animate(
+        [
+          { transform: shut, easing: 'cubic-bezier(.5,0,.9,.5)' },
+          { transform: 'none', offset: 0.1 },
+          { transform: 'none', offset: 0.72, easing: 'cubic-bezier(.7,0,.25,1)' },
+          { transform: shut },
+        ],
+        1700,
+      )
+      slide.onfinish = () => (doors.hidden = true)
+    })
+  }
   const rateLabel = (n: number) => (n < 100 ? String(+n.toFixed(2)) : fmt(n))
   const progress = el('#loop')
   function updateStop() {
     const count = view.trip.stop + Number(view.trip.boarding)
     progress.style.setProperty('--progress', (count / stops.length) * 100 + '%')
     progress.setAttribute('aria-valuenow', String(count))
-    label('#stop', (view.trip.boarding ? 'Now • ' : 'Next • ') + stops[view.trip.stop])
+    const place = (view.trip.boarding ? 'Now • ' : 'Next • ') + stops[view.trip.stop]
+    label('#stop', place)
+    const { line, color } = routes[s.route]
+    sign.say(line, color, title ? 'ALL ABOARD!' : place.replace(' •', '').toUpperCase())
     el('#stop').classList.toggle('boarding-now', view.trip.boarding)
   }
   function hud() {
@@ -150,22 +188,28 @@ function play(view: NonNullable<typeof scene>) {
       s.encore
     )
     const r = routes[s.route]
-    label('#route', r.line)
-    el('#route').style.setProperty('--route', r.color)
+    if (el('#route').textContent !== r.line) {
+      label('#route', r.line)
+      document.documentElement.style.setProperty('--route', r.color)
+    }
     label('#aura', fmt(s.aura))
-    label('#income', '+' + rateLabel(click) + '/yell · ' + rateLabel(passive) + ' Aura/sec')
+    label('#income', '+' + rateLabel(click) + '/yell · ' + rateLabel(passive) + '/sec')
     db = volume(s)
     const next = tier(db)
-    if (!title && next > level) view.tier(next)
+    if (!title && next > level) {
+      view.tier(next)
+      sign.flash(tiers[next].toUpperCase() + '!', ink(next), 1.9)
+    }
     level = next
     label('#db', String(db))
     label('#tier', tiers[level])
-    el('#loud').style.clipPath = 'inset(0 ' + Math.max(0, 100 - db / 1.8) + '% 0 0)'
     el('#health').style.width = (s.crash ? 0 : 100 - s.damage) + '%'
     const m = mood(s)
     if (m !== lastMood) {
+      if (!title && m > lastMood && lastMood >= 0 && m < 5) view.mood(m)
       lastMood = m
       el('#mood').textContent = moods[m]
+      el('#dev').dataset.mood = String(m)
       portrait.drawImage(devPortrait(m).canvas, 0, 0)
     }
     const prize = el('#prize')
@@ -185,10 +229,8 @@ function play(view: NonNullable<typeof scene>) {
         .join(' · '),
     )
     label('#view', cameras[cam])
-    label(
-      '#quality',
-      s.resolution + 'p ' + (s.resolution === 320 ? 'PS1' : s.resolution === 480 ? 'Crisp' : 'Clean'),
-    )
+    label('#quality b', s.resolution + 'p')
+    label('#quality span', s.resolution === 320 ? 'PS1' : s.resolution === 480 ? 'Crisp' : 'Clean')
     refresh(performance.now())
   }
   function flags() {
@@ -197,6 +239,7 @@ function play(view: NonNullable<typeof scene>) {
       b.setAttribute('aria-pressed', String(s[key]))
       if (key === 'mute') b.textContent = s.mute ? 'Unmute' : 'Mute all'
     })
+    el('#mix').classList.toggle('off', s.mute)
   }
   flags()
   const levels = el('#levels')
@@ -224,7 +267,8 @@ function play(view: NonNullable<typeof scene>) {
         hud()
       }),
   )
-  el('#hop').onclick = () => {
+  // Anywhere on the title card is a door.
+  function hop() {
     if (!levels.hidden) el('#mix').click()
     title = false
     document.body.classList.remove('boarding')
@@ -239,8 +283,15 @@ function play(view: NonNullable<typeof scene>) {
           Math.floor(seconds / 60) +
           ' min. The driver has requested a transfer.',
         'Collect',
+        undefined,
+        s.route,
       )
+    hud()
+    updateStop()
     save(s)
+  }
+  el('#stage').onclick = (e) => {
+    if (title && !(e.target as Element).closest('#sound')) hop()
   }
   function postcard() {
     view.postcard((blob) => {
@@ -344,6 +395,11 @@ function play(view: NonNullable<typeof scene>) {
     cancel()
     const lead = view.yell(result)
     audio.shout(result.db, result.mega, result.echo, lead, result.groove)
+    vu.hit(result.db)
+    const punch = result.mega ? 2 : 1
+    kick('#yell', [`scale(${1 + 0.05 * punch},${1 - 0.12 * punch})`, `scale(.98,${1 + 0.04 * punch})`, 'none'], 210)
+    kick('#db', [`scale(${1.16 + 0.12 * punch})`, 'none'], 260)
+    kick('#dev canvas', [`rotate(${-5 * punch}deg)`, `rotate(${4 * punch}deg)`, `rotate(${-2 * punch}deg)`, 'none'], 290)
     const plus = document.createElement('b')
     plus.textContent =
       (result.echo > 1 ? result.echo + '× ECHO! ' : '') +
@@ -352,7 +408,7 @@ function play(view: NonNullable<typeof scene>) {
       '+' +
       fmt(result.gain)
     plus.style.left = (result.mega ? 50 : 38 + Math.random() * 24) + '%'
-    plus.style.top = 63 + Math.random() * 3 + '%'
+    plus.style.top = Math.random() * 26 + 'px'
     if (result.groove) {
       const tag = document.createElement('small')
       tag.textContent = 'ON-BEAT +50%' + (result.groove > 1 ? ' • ' + result.groove : '')
@@ -406,7 +462,13 @@ function play(view: NonNullable<typeof scene>) {
     }
   }
   window.addEventListener('keydown', (e) => {
-    if (title || el<HTMLDialogElement>('dialog').open || e.target instanceof HTMLInputElement) return
+    if (el<HTMLDialogElement>('dialog').open || e.target instanceof HTMLInputElement) return
+    if (title) {
+      const go = e.code === 'Space' || e.code === 'Enter'
+      if (!go || e.repeat || e.target instanceof HTMLButtonElement) return
+      e.preventDefault()
+      return hop()
+    }
     if (e.code === 'Space') {
       e.preventDefault()
       if (!e.repeat) inhale()
@@ -415,7 +477,7 @@ function play(view: NonNullable<typeof scene>) {
     if (/^[1-4]$/.test(e.key)) camera(+e.key - 1)
     if (e.key === 'Escape') {
       choices.hidden = true
-      el('aside').hidden = true
+      if (!pane.hidden) el('#close').click()
     }
   })
   window.addEventListener('keyup', (e) => {
@@ -428,9 +490,15 @@ function play(view: NonNullable<typeof scene>) {
   document.addEventListener('visibilitychange', () => {
     if (!title && document.hidden) save(s)
   })
+  let teased = performance.now()
   function frame(now: number) {
     const dt = Math.max(0, Math.min(28800, (now - previous) / 1000))
     previous = now
+    if (title && now - teased > 2600) {
+      teased = now
+      view.tease()
+      kick('h1', ['scale(1.07,.95) rotate(-1.4deg)', 'scale(.985,1.02) rotate(.6deg)', 'none'], 330)
+    }
     if (!title) {
       if (ticking) advance(s, dt)
       if (now - lastSave > 5000) {
@@ -468,7 +536,14 @@ function play(view: NonNullable<typeof scene>) {
     } else if (!chain.hidden) chain.hidden = true
     const beat = audio.beat()
     const lit = !title && onBeat(beat)
-    if (trigger.classList.contains('beat') !== lit) trigger.classList.toggle('beat', lit)
+    if (trigger.classList.contains('beat') !== lit) {
+      trigger.classList.toggle('beat', lit)
+      trigger.dataset.beat = String(Math.round(beat) % 4)
+    }
+    const pulse = 0.5 + 0.5 * Math.cos(beat * Math.PI * 2)
+    sign.step(dt, s.encore > 0)
+    if (!doors.hidden) blind.step(dt, false)
+    if (!title) vu.step(dt, db, pulse, power)
     const cue = view.frame(
       Math.min(dt, 0.065),
       cam,
@@ -479,13 +554,15 @@ function play(view: NonNullable<typeof scene>) {
       rhythm.active ? rhythm.progress : -1,
       rhythm.next,
       level,
-      0.5 + 0.5 * Math.cos(beat * Math.PI * 2),
+      pulse,
     )
     if (cue) {
       updateStop()
       audio.stop(cue, level)
       if (cue === 'doors' && s.encore) {
         audio.bass()
+        audio.encore()
+        sign.flash('FULL-BUS ENCORE!', '#fff3b0', 2.4)
         view.reward()
         hud()
       }

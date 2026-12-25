@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { altgeld, foellinger, neon, terminal } from './campus'
 import { routes } from '../data/economy'
-import { box, canvas, group, panel, texture } from './blocks'
+import { box, cabin, canvas, group, panel, texture } from './blocks'
+import { center, measure } from './glyphs'
 import { spacing, stops, type Trip } from '../route'
 
 const cream = 0xffdfac,
@@ -10,14 +11,80 @@ const cream = 0xffdfac,
   bronze = 0x439a89
 
 function sign(parent: T.Group, words: string, x: number, y: number, z: number, width: number, bg: string) {
-  const c = canvas(160, 24)
+  const w = Math.max(74, measure(words) + 9)
+  const c = canvas(w, Math.round(w * 0.15))
   c.fillStyle = bg
-  c.fillRect(0, 0, 160, 24)
-  c.fillStyle = '#fff4cf'
-  c.font = 'bold 18px monospace'
-  c.textAlign = 'center'
-  c.fillText(words, 80, 19, 155)
+  c.fillRect(0, 0, w, c.canvas.height)
+  center(c, words, w / 2, Math.round((c.canvas.height - 7) / 2), '#fff4cf')
   panel(parent, c, width, width * 0.15, x, y, z, true).rotation.y = x === 0 ? 0 : Math.PI / 2
+}
+
+// Zenith to horizon, then the shadow and highlight casts for the cabin.
+const skies = [
+  { bands: '#3b2a70 #74388a #c24f82 #f4735f #ffa056 #ffcf78', shade: [0.92, 0.66, 1.06], sunlit: [1.17, 1, 0.8] },
+  { bands: '#140f44 #2b1a73 #57299a #a23cb0 #ee5aa6 #ff9fb2', shade: [0.68, 0.58, 1.28], sunlit: [1.12, 0.93, 1.1] },
+  { bands: '#28467a #4b6fa0 #8f96b0 #e2a78f #ffc48b #ffe4a8', shade: [0.84, 0.76, 1.02], sunlit: [1.13, 1.05, 0.84] },
+  { bands: '#060925 #0a1136 #0f1c50 #162f6c #20467f #2d628e', shade: [0.52, 0.6, 1.16], sunlit: [1.14, 1.04, 0.92] },
+  { bands: '#571b6c #9f2b6d #e44c51 #ff8834 #ffbf3a #ffee80', shade: [0.98, 0.58, 0.86], sunlit: [1.24, 1.02, 0.66] },
+]
+const grid = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
+function paintSky(sky: CanvasRenderingContext2D, route: number) {
+  const bands = skies[route].bands.split(' ')
+  for (let y = 0; y < 160; y++)
+    for (let x = 0; x < 256; x++) {
+      const depth = Math.min(4.99, (y / 100) * 5)
+      const mix = depth % 1 > 0.18 + ((grid[(y % 4) * 4 + (x % 4)] + 0.5) / 16) * 0.64
+      sky.fillStyle = bands[Math.floor(depth) + Number(mix)]
+      sky.fillRect(x, y, 1, 1)
+    }
+  const night = route === 3
+  const disc = night ? '#e6eeff' : ['#fff0a0', '#ffd0e4', '#fff3c4', '', '#fffbb0'][route]
+  const r = night ? 6 : 14
+  for (let y = -r; y <= r; y++) {
+    // The sun melts into scanlines; the moon loses a bite.
+    if (!night && y > 1 && y % 4 === 2) continue
+    const half = Math.round(Math.sqrt(r * r - y * y))
+    sky.fillStyle = disc
+    sky.fillRect(200 - half, 40 + y, half * 2, 1)
+    if (night) {
+      sky.fillStyle = bands[1]
+      const bite = Math.round(Math.sqrt(Math.max(0, 26 - (y + 2) ** 2)))
+      if (bite) sky.fillRect(203 - bite, 40 + y, bite * 2, 1)
+    }
+  }
+  for (let j = 0; j < 44; j++) {
+    const x = (j * 43) % 256,
+      y = (j * 61) % 58
+    if (night) {
+      sky.fillStyle = j % 5 ? '#8fa8e8' : '#ffffff'
+      sky.fillRect(x, y, 1, 1)
+    } else if (j % 5 === 0) {
+      const w = 22 + (j % 3) * 9
+      sky.fillStyle = bands[Math.min(5, Math.floor(y / 20) + 2)]
+      sky.fillRect(x + 6, y - 3, w * 0.4, 1)
+      sky.fillRect(x + 3, y - 2, w * 0.7, 1)
+      sky.fillRect(x, y - 1, w, 1)
+      sky.fillStyle = bands[5]
+      sky.fillRect(x + 2, y, w - 1, 1)
+      sky.fillRect(x + 9, y + 1, w * 0.5, 1)
+    }
+  }
+  // Two rows of skyline, the near one with its lights on.
+  for (const near of [false, true]) {
+    for (let j = 0; j < 40; j++) {
+      const w = near ? 11 : 8,
+        x = j * w - (near ? 4 : 0),
+        top = (near ? 87 : 78) - ((j * (near ? 7 : 13)) % (near ? 13 : 21))
+      sky.fillStyle = near ? ['#3a2558', '#241552', '#3c4468', '#0a1030', '#5c1f55'][route] : bands[night ? 1 : 2]
+      sky.fillRect(x, top, w, 160)
+      if (j % 3 === 0) sky.fillRect(x + 3, top - 4, 1, 4)
+      if (near)
+        for (let k = 0; k < 6; k++) {
+          sky.fillStyle = (j * 5 + k * 3) % 4 ? '#ffc65c' : '#ff8d5c'
+          if ((j * 7 + k * 5) % 3) sky.fillRect(x + 2 + (k % 3) * 3, top + 3 + Math.floor(k / 3) * 4, 1, 2)
+        }
+    }
+  }
 }
 
 function facade(g: T.Group, z: number, w: number, h: number, color: number) {
@@ -129,7 +196,7 @@ function landmark(scene: T.Scene, name: string, i: number) {
 export function street(scene: T.Scene) {
   const hemi = new T.HemisphereLight(0xfff9f2, 0xc9cce8, 1.75)
   const sun = new T.DirectionalLight(0xffffff, 1.56)
-  sun.position.set(-4, 5, 3)
+  sun.position.set(-5, 4, 3.4)
   const pool = new T.PointLight(0xffb44f, 12, 8)
   const glow = new T.PointLight(0xffb22a, 0, 8)
   glow.position.set(0, 2.48, 1.4)
@@ -238,35 +305,11 @@ export function street(scene: T.Scene) {
       fog.color.set(r.sky)
       sun.color.set(r.light)
       sun.intensity = 1.56 - r.night * 0.67
-      hemi.color.set([0xfffaff, 0xd6d5ff, 0xe7f5ff, 0xa9c2ff, 0xfff4cf][route])
+      hemi.color.set([0xfffaff, 0xe2d6ff, 0xf1f5ff, 0xffe6cf, 0xfff4cf][route])
       pool.color.set([0xffb44f, 0x48ffe3, 0xffe48f, 0x589aff, 0xffdf33][route])
-      const gradient = sky.createLinearGradient(0, 0, 0, 106)
-      gradient.addColorStop(0, ['#ac5580', '#291e75', '#325487', '#0c143d', '#602681'][route])
-      gradient.addColorStop(1, '#' + fog.color.getHexString())
-      sky.fillStyle = gradient
-      sky.fillRect(0, 0, 256, 160)
-      sky.fillStyle = ['#ffeb93', '#ff9bce', '#ffebb9', '#bac9ff', '#fff984'][route]
-      sky.beginPath()
-      sky.arc(200, 37, route === 3 ? 5 : 12, 0, Math.PI * 2)
-      sky.fill()
-      sky.globalAlpha = 0.51
-      for (let j = 0; j < 39; j++) {
-        const x = (j * 43) % 256,
-          y = (j * 61) % 64
-        if (route === 3) sky.fillRect(x, y, 1, 1)
-        else if (j % 4 === 0) {
-          sky.fillRect(x, y, 27, 1)
-          sky.fillRect(x + 7, y - 2, 11, 2)
-          sky.fillRect(x + 11, y - 3, 5, 1)
-        }
-      }
-      sky.fillStyle = '#302954'
-      for (let j = 0; j < 34; j++) {
-        const y = 76 - ((j * 13) % 19)
-        sky.fillRect(j * 8, y, 8, 98 - y)
-        sky.fillRect(j * 8 + 2, y - 2, 3, 3)
-      }
-      sky.globalAlpha = 1
+      paintSky(sky, route)
+      cabin.shade.value.fromArray(skies[route].shade)
+      cabin.sunlit.value.fromArray(skies[route].sunlit)
       skyMap.needsUpdate = true
       gold.visible = route === 4
       reflections.visible = route === 3

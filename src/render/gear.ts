@@ -1,5 +1,6 @@
 import type { Group } from 'three'
-import { box, canvas, group, panel } from './blocks'
+import { box, group, panel } from './blocks'
+import { plate } from './glyphs'
 import type { Ride } from '../game'
 
 const ink = 0x121b38,
@@ -18,15 +19,8 @@ export function earbuds(head: Group) {
     return g
   })
   const badge = group(head, 0, 0.59, 0.47)
-  const anc = canvas(32, 15)
-  anc.fillStyle = '#091531'
-  anc.fillRect(0, 0, 32, 15)
-  anc.fillStyle = '#1769f7'
-  anc.fillRect(1, 1, 30, 13)
-  anc.fillStyle = '#f7ffff'
-  anc.font = 'bold 12px monospace'
-  anc.fillText('ANC', 5, 12)
-  panel(badge, anc, 0.62, 0.29, 0, 0, 0, true)
+  const anc = plate('ANC', '#f7ffff', '#1769f7', 3)
+  panel(badge, anc, 0.62, 0.35, 0, 0, 0, true)
   return (inEar: boolean, flight: number) => {
     badge.visible = inEar
     for (let i = 0; i < 2; i++) {
@@ -43,14 +37,7 @@ export function earbuds(head: Group) {
 }
 
 export function rig(item: Group) {
-  const c = canvas(36, 28)
-  c.fillStyle = '#0b244a'
-  c.fillRect(0, 0, 36, 28)
-  c.fillStyle = '#6bffda'
-  c.fillRect(2, 2, 32, 2)
-  c.fillStyle = '#fffddc'
-  c.font = 'bold 13px monospace'
-  c.fillText('0.5x', 2, 20)
+  const c = plate('0.5×', '#fffddc', '#0b244a', 5)
   panel(item, c, 0.344, 0.27, 0, 0.133, -0.014, true).rotation.y = Math.PI
   box(item, mint, 0, 0.103, 0.042, 0.39, 0.48, 0.035, true)
   box(item, ink, 0, 0.106, 0.09, 0.35, 0.442, 0.111)

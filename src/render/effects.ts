@@ -1,27 +1,66 @@
 import * as T from 'three'
-import { box, canvas, group, texture } from './blocks'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { box, cabin, canvas, group, texture } from './blocks'
+import { measure, write } from './glyphs'
 import type { Ride } from '../game'
 
-export function effects(bus: T.Group) {
-  const rings = Array.from({ length: 5 }, (_, n) => {
-    const g = group(bus)
-    for (let i = 0; i < 44; i++) {
-      const a = (i * Math.PI) / 22
-      box(g, n % 2 ? 0xffed4e : 0x6ffbff, Math.cos(a), Math.sin(a), 0, 0.049, 0.163, 0.062, true, a)
-      if (i % 3 === 0) box(g, 0xfffbde, Math.cos(a) * 1.16, Math.sin(a) * 1.16, 0, 0.074, 0.094, 0.054, true)
+// The meter climbs cyan, green, yellow, red. The wave down the aisle matches it.
+export const tierColors = [0x6ffbff, 0x6ffbff, 0x6dffb0, 0xffe02f, 0xff9c2a, 0xff5a3c, 0xff48a8]
+const front = 2.9,
+  glass = -6.14,
+  speed = 24.5
+
+export type Shock = {
+  z: number
+  power: number
+  fired: boolean
+  passes: (z: number) => boolean
+}
+export type Moment = {
+  t: number
+  dt: number
+  level: number
+  hit: number
+  pulse: number
+  inhale: number
+  mega: number
+  shock: Shock
+}
+
+// A pair of brackets reads as sound and keeps the rider between them clear.
+function brackets() {
+  const pieces = []
+  for (const side of [0, Math.PI])
+    for (let i = -5; i <= 5; i++) {
+      const a = side + i * 0.155
+      const size = 1 - Math.abs(i) * 0.09
+      pieces.push(
+        new T.BoxGeometry(0.105 * size, 0.165, 0.07)
+          .rotateZ(a)
+          .translate(Math.cos(a), Math.sin(a), 0),
+      )
     }
-    return g
+  return mergeGeometries(pieces)
+}
+
+export function effects(bus: T.Group, reduced: boolean) {
+  const arc = brackets()
+  const rings = Array.from({ length: 5 }, () => {
+    const ring = new T.Mesh(arc, new T.MeshBasicMaterial())
+    const g = group(bus)
+    g.add(ring)
+    return { g, color: ring.material.color }
   })
   const rebound = group(bus)
-  const halo = canvas(96, 96)
-  const glow = halo.createRadialGradient(48, 48, 20, 48, 48, 48)
-  glow.addColorStop(0, '#fff0')
-  glow.addColorStop(0.54, '#fff7')
-  glow.addColorStop(0.61, '#ffff')
-  glow.addColorStop(0.72, '#fff7')
-  glow.addColorStop(1, '#fff0')
-  halo.fillStyle = glow
-  halo.fillRect(0, 0, 96, 96)
+  const halo = canvas(48, 48)
+  for (let y = 0; y < 48; y++)
+    for (let x = 0; x < 48; x++) {
+      const edge = 1 - Math.abs(Math.hypot(x - 23.5, y - 23.5) - 17.5) / 6
+      if (edge > ((x % 2) * 2 + (y % 2) * (3 - (x % 2) * 2)) / 4) {
+        halo.fillStyle = '#ffffffb8'
+        halo.fillRect(x, y, 1, 1)
+      }
+    }
   const pulse = new T.MeshBasicMaterial({
     map: texture(halo),
     transparent: true,
@@ -67,17 +106,23 @@ export function effects(bus: T.Group) {
     pixels.setColorAt(i, new T.Color([0xffb01d, 0xffef67, 0x42ecff, 0xffffff][i % 4]))
     return new T.Vector3(Math.random() - 0.5, Math.random(), Math.random())
   })
-  function caption(words: string, color: string) {
-    const c = canvas(374, 60)
-    c.font = 'italic 900 32px sans-serif'
-    c.textAlign = 'center'
-    c.lineWidth = 10
-    c.lineJoin = 'round'
-    c.strokeStyle = '#10162f'
-    c.strokeText(words, 187, 42)
-    c.fillStyle = color
-    c.fillText(words, 187, 42)
-    const tag = new T.Sprite(new T.SpriteMaterial({ map: texture(c), depthWrite: false }))
+  function caption(words: string) {
+    const c = canvas(measure(words) * 3 + 8, 29)
+    for (const [x, y] of [
+      [1, 4],
+      [7, 4],
+      [4, 1],
+      [4, 7],
+      [2, 2],
+      [6, 2],
+      [2, 6],
+      [6, 6],
+    ])
+      write(c, words, x, y, '#10162f', 3)
+    write(c, words, 4, 4, '#82ffbc', 3)
+    const tag = new T.Sprite(new T.SpriteMaterial({ map: texture(c), depthWrite: false, depthTest: false }))
+    tag.scale.set((0.56 * c.canvas.width) / 29, 0.56, 1)
+    tag.renderOrder = 2
     bus.add(tag)
     return tag
   }
@@ -86,18 +131,22 @@ export function effects(bus: T.Group) {
     const a = (i * Math.PI) / 32
     box(blast, i % 4 ? 0xffd21f : 0xffffeb, Math.cos(a), Math.sin(a), 0, 0.064, 0.085, 0.075, true, a)
   }
-  const returns = [2, 3, 5, 4, 6, 10].map((n) => {
-    const tag = caption(n + '×', '#82ffbc')
-    tag.material.depthTest = false
-    tag.renderOrder = 2
-    return tag
-  })
-  let shower = 0
+  const returns = [2, 3, 5, 4, 6, 10].map((n) => caption(n + '×'))
+  let shower = 0,
+    previous = front,
+    called = false
+  const shock: Shock = {
+    z: glass - 9,
+    power: 0,
+    fired: false,
+    passes: (z) => previous > z && shock.z <= z,
+  }
   let age = 10,
     mega = false,
     finale = 0
   return {
     returns,
+    shock,
     get overcharge() {
       return mega ? Math.max(0, 1 - age * 1.23) : 0
     },
@@ -108,11 +157,20 @@ export function effects(bus: T.Group) {
       if (finish) finale = 1.18
       age = 0
       mega = charged
+      called = true
     },
-    frame(t: number, dt: number, s: Ride, level: number, echo: number, cam: number, next: number) {
+    frame(
+      t: number,
+      dt: number,
+      s: Ride,
+      level: number,
+      echo: number,
+      cam: number,
+      next: number,
+      eye: number,
+    ) {
       age += dt
-      const flashmob = !!s.owned[9],
-        crash = s.crash > 0
+      const crash = s.crash > 0
       shower -= dt
       finale -= dt
       const pop = finale > 0
@@ -126,48 +184,79 @@ export function effects(bus: T.Group) {
       }
       const burst = shower > 0 || crash || (mega && age < 1.1)
       const hit = Math.max(0, 1 - age * 1.42)
-      bolts.visible = (flashmob || level >= 4) && (hit > 0.18 || Math.sin(t * 12) > 0.71)
+      // Rapid taps wait for the last wave to clear Dev, so mashing never cancels a hit.
+      shock.fired = called
+      if (called && shock.z < -4.4) {
+        previous = shock.z = front
+        shock.power = mega ? 1.7 : 1
+      } else {
+        previous = shock.z
+        shock.z -= speed * dt
+      }
+      called = false
+      const bounce = 0.55
+      const returning = echo >= bounce
+      const back = Math.min(1, (echo - bounce) / (1 - bounce))
+      const { wave, waveTint } = cabin
+      if (shock.z > glass - 1.5) {
+        wave.value.set(shock.z, reduced ? 0 : (0.014 + level * 0.017) * shock.power, 0.34 + level * 0.1)
+        waveTint.value.setHex(tierColors[level])
+      } else if (returning) {
+        wave.value.set(glass + back * 8.62, 0, 0.3)
+        waveTint.value.setHex(0x82ffbc)
+      } else wave.value.z = wave.value.y = 0
+      bolts.visible = (!!s.owned[9] || level >= 5) && hit > 0.46 && Math.sin(t * 40) > -0.3
       bolts.position.z = cam === 1 ? -5 : 0
       bolts.scale.x = 1.01 + Math.sin(t * 31) * 0.108
       // The wave reaches the glass just past halfway and arrives up front on the tap beat.
-      const bounce = 0.55
-      const count = burst ? 5 : Math.min(5, 1 + level)
+      const count = burst ? 5 : 1 + Math.ceil(level * 0.7)
       for (let i = 0; i < rings.length; i++) {
-        const g = rings[i]
-        const travel = i ? age * 2.84 - i * 0.14 : echo / bounce
-        g.visible = travel >= 0 && travel <= 1 && i < count
+        const { g, color } = rings[i]
+        const travel = i ? age * 2.84 - i * 0.115 : echo / bounce
+        const z = 2.48 - 8.62 * travel
+        g.visible = travel >= 0 && travel <= 1 && i < count && (cam === 2 || z < eye - 2.7)
         if (!g.visible) continue
-        g.position.set(0, 1.947 + 0.718 * travel, 2.48 - 8.62 * travel)
-        g.rotation.z = t * 4
-        g.scale.setScalar((0.37 + travel * 0.657 + level * 0.103) * (burst ? 1.269 : 1))
+        color.setHex(i % 2 ? 0xfffbe0 : tierColors[level])
+        g.position.set(0, 1.947 + 0.5 * travel, z)
+        g.rotation.y = cam === 2 ? 0.5 : 0
+        g.scale.setScalar((0.62 + travel * 0.7 + level * 0.115 + i * 0.05) * (burst ? 1.2 : 1))
       }
-      rebound.visible = echo >= bounce
+      rebound.visible = returning
       const activeTag = returns[(s.encore ? 3 : 0) + (next === 2 ? 0 : next === 3 ? 1 : 2)]
-      for (const tag of returns) tag.visible = rebound.visible && tag === activeTag
-      if (rebound.visible) {
-        const travel = Math.min(1, (echo - bounce) / (1 - bounce))
-        const z = -6.14 + travel * 8.62
-        rebound.position.set(0, 2.665 - 0.718 * travel, z)
+      for (const tag of returns) tag.visible = returning && tag === activeTag
+      if (returning) {
+        const z = glass + back * 8.62
+        rebound.position.set(0, 2.665 - 0.718 * back, z)
         rebound.rotation.set(0, cam === 2 ? 0.56 : 0, -t * 3.7)
-        rebound.scale.setScalar(1.07 + 0.22 * travel + 0.14 * Math.sin(Math.PI * travel))
+        rebound.scale.setScalar(1.07 + 0.22 * back + 0.14 * Math.sin(Math.PI * back))
         pulse.color.setHex(echo >= 1 ? 0x31ff85 : next === 5 ? 0xffaa23 : 0x2bedff)
         activeTag.position.set(0, rebound.position.y - 0.91, z)
-        activeTag.scale.set(3.6, 0.6, 1)
       }
-      pixels.visible = burst || s.encore > 0 || level > 2 || s.frenzy > 0
+      // From Window Wrecker up, every yell also blows loose homework down the aisle.
+      const gust = level >= 3 && age < 1.1
+      pixels.visible = burst || gust || s.encore > 0 || s.frenzy > 0
       if (pixels.visible) {
         const spread = pop ? Math.sqrt(1 - finale / 1.18) : 0
         for (let i = 0; i < seeds.length; i++) {
           const { x, y, z } = seeds[i]
-          const f = (y + t * 0.63) % 1
-          const size = (pop ? 0.094 : burst ? 0.077 : 0.052) * (1 - f)
-          dummy.scale.set(size, size * 1.52, size)
-          if (pop) {
-            dummy.position.set(x * spread * 8, 2 + spread * (y * 8 - 1 - spread * 6), -3.5 + z * spread * 9)
-          } else if (crash)
-            dummy.position.set(x * f * 7, 1.92 + f * Math.sin(z * 125) * 2.41, -3.8 + z * f * 5)
-          else dummy.position.set(x * 3, 0.6 + 2.88 * f, z * 7.11 - 4.05)
-          dummy.rotation.z = t * 6 + i
+          if (gust && !burst) {
+            const page = i % 4 === 3
+            const far = 2.3 - age * (6.5 + z * 7)
+            const fade = far > eye - 1.5 || far < -5.9 || i > 40 + level * 18 ? 0 : 1 - age / 1.1
+            dummy.scale.set((page ? 0.17 : 0.045) * fade, (page ? 0.22 : 0.045) * fade, 0.014)
+            dummy.position.set(x * 3.7, 0.7 + y * 2.3 + Math.sin(age * 7 + i) * 0.26, far)
+            dummy.rotation.set(age * (4 + z * 9), age * 7 + i, i)
+          } else {
+            const f = (y + t * 0.63) % 1
+            const size = (pop ? 0.094 : burst ? 0.077 : 0.052) * (1 - f)
+            dummy.scale.set(size, size * 1.52, size)
+            if (pop) {
+              dummy.position.set(x * spread * 8, 2 + spread * (y * 8 - 1 - spread * 6), -3.5 + z * spread * 9)
+            } else if (crash)
+              dummy.position.set(x * f * 7, 1.92 + f * Math.sin(z * 125) * 2.41, -3.8 + z * f * 5)
+            else dummy.position.set(x * 3, 0.6 + 2.88 * f, z * 7.11 - 4.05)
+            dummy.rotation.set(0, 0, t * 6 + i)
+          }
           dummy.updateMatrix()
           pixels.setMatrixAt(i, dummy.matrix)
         }
