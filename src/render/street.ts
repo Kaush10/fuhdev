@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { altgeld, foellinger, neon, terminal } from './campus'
 import { routes } from '../data/economy'
 import { box, canvas, group, panel, texture } from './blocks'
 import { spacing, stops, type Trip } from '../route'
@@ -16,7 +17,7 @@ function sign(parent: T.Group, words: string, x: number, y: number, z: number, w
   c.font = 'bold 18px monospace'
   c.textAlign = 'center'
   c.fillText(words, 80, 19, 155)
-  panel(parent, c, width, width * 0.15, x, y, z, true).rotation.y = Math.PI / 2
+  panel(parent, c, width, width * 0.15, x, y, z, true).rotation.y = x === 0 ? 0 : Math.PI / 2
 }
 
 function facade(g: T.Group, z: number, w: number, h: number, color: number) {
@@ -38,10 +39,10 @@ function tree(g: T.Group, z: number) {
 
 function landmark(scene: T.Scene, name: string, i: number) {
   const district = group(scene)
-  const g = group(district, 0, 0, 10.4)
+  const g = group(district, 0, 0, i === 0 || i === 7 ? 10.31 : 0)
   const color = [0xba4834, 0xba5842, 0x834440, 0xeaa25a, 0x706080, 0xb65e46, 0x668ba4, 0xbf5e36][i]
   const h = [7, 6, 5, 7, 6, 10, 8, 7][i]
-  facade(g, 0, 13, h, color)
+  if (name !== 'MAIN QUAD') facade(g, i === 1 ? 2.3 : 0, i === 1 ? 10 : 15, h, color)
   if (name === 'ILLINI UNION') {
     for (let j = 0; j < 6; j++) box(g, 0x41567a, -10, 5.23 + j * 0.3, 0, 4.7 - j * 0.7, 0.31, 13.4 - j * 1.89)
     box(g, cream, -10, 7.32, 0, 1.62, 1.87, 1.62)
@@ -52,24 +53,32 @@ function landmark(scene: T.Scene, name: string, i: number) {
     box(g, navy, -10, 8.24, 0, 1.91, 0.23, 1.91)
     box(g, cream, -10, 8.88, 0, 0.13, 1.26, 0.13)
     for (let z = -5; z <= 5; z += 2) box(g, cream, -7.41, 1.43, z, 0.33, 4.8, 0.39)
-  } else if (name === 'ALMA MATER') {
-    box(g, 0xbe9975, -6, -0.15, 0, 2.5, 1.8, 4)
-    box(g, cream, -6, 0.8, 0, 2.65, 0.26, 4.36)
+    altgeld(g)
+    const statue = group(g, 0, 0, 12.281)
+    sign(statue, 'ALMA MATER', -4.65, 0.17, 0, 3.45, '#22515a')
+    box(statue, 0xbe9975, -6, -0.15, 0, 2.5, 1.8, 4)
+    box(statue, cream, -6, 0.8, 0, 2.65, 0.26, 4.36)
     for (const side of [-1, 1]) {
-      box(g, bronze, -6.1, 2.11, side * 1.42, 0.73, 2.34, 0.75)
-      box(g, bronze, -6, 3.51, side * 1.42, 0.56, 0.62, 0.56)
-      box(g, bronze, -5.22, 3.32, side * 0.95, 1.2, 0.31, 1.5, false, 0, side * 0.3)
+      box(statue, bronze, -6.1, 2.11, side * 1.42, 0.73, 2.34, 0.75)
+      box(statue, bronze, -6, 3.51, side * 1.42, 0.56, 0.62, 0.56)
+      box(statue, bronze, -5.22, 3.32, side * 0.95, 1.2, 0.31, 1.5, false, 0, side * 0.3)
     }
-    for (let j = 0; j < 6; j++) box(g, bronze, -5.82, 1 + j * 0.49, 0, 1.13, 0.55, 1.88 - j * 0.17)
-    box(g, bronze, -5.71, 4, 0, 0.76, 0.81, 0.76)
+    for (let j = 0; j < 6; j++) box(statue, bronze, -5.82, 1 + j * 0.49, 0, 1.13, 0.55, 1.88 - j * 0.17)
+    box(statue, bronze, -5.71, 4, 0, 0.76, 0.81, 0.76)
     for (const side of [-1, 1]) {
-      box(g, 0x174b4c, -5.31, 4.04, side * 0.18, 0.11, 0.086, 0.104)
-      box(g, 0x68ba9e, -5.28, 3.93, 0, 0.21, 0.22, 0.12)
-      box(g, 0x23575d, -5.27, 2.04, side * 0.263, 0.1, 1.74, 0.098, false, 0, -side * 0.12)
-      box(g, 0x90c5a3, -5.1, 3.37, side * 1.69, 0.46, 0.37, 0.31)
+      box(statue, 0x174b4c, -5.31, 4.04, side * 0.18, 0.11, 0.086, 0.104)
+      box(statue, 0x68ba9e, -5.28, 3.93, 0, 0.21, 0.22, 0.12)
+      box(statue, 0x23575d, -5.27, 2.04, side * 0.263, 0.1, 1.74, 0.098, false, 0, -side * 0.12)
+      box(statue, 0x90c5a3, -5.1, 3.37, side * 1.69, 0.46, 0.37, 0.31)
     }
-    box(g, 0x276b67, -5.71, 4.44, 0, 0.97, 0.25, 0.97)
+    box(statue, 0x276b67, -5.71, 4.44, 0, 0.97, 0.25, 0.97)
+  } else if (name === 'MAIN QUAD') {
+    foellinger(g)
+    tree(g, -7.51)
+    tree(g, 7.51)
   } else if (name === 'TRANSIT PLAZA') {
+    terminal(g)
+    sign(g, 'ILLINOIS TERMINAL', -5.51, 3.44, 0, 6.18, '#123163')
     for (const z of [-4, 0, 4]) {
       box(g, navy, -6.6, 1.5, z, 0.21, 5, 0.21)
       box(g, 0x1889c5, -6, 4, z, 3.67, 0.31, 3.9)
@@ -80,16 +89,30 @@ function landmark(scene: T.Scene, name: string, i: number) {
       box(g, name === 'ARC' ? 0x47a7c3 : cream, -7.73, h / 2 - 1, j, 0.32, h, 0.54)
       if (name === 'ARC') box(g, orange, -7.46, 3, j, 0.18, 7.8, 0.22, false, 0, -0.25)
     }
+  } else if (i === 3) {
+    for (let j = -6; j <= 6; j++) box(g, j % 2 ? cream : 0x2db889, -7.43, 1.15, j, 1.64, 0.56, 0.98)
   } else {
-    for (let j = -6; j <= 6; j++)
-      box(g, j % 2 ? cream : i === 3 ? 0x2db889 : orange, -7.43, 1.15, j, 1.64, 0.56, 0.98)
+    for (let j = 0; j < 3; j++) {
+      const z = (j - 1) * 4.96
+      neon(g, z, [0xff5c99, 0x45facc, 0xff9737][j])
+      sign(g, ['BOBA', 'NOODLES', 'SLICE'][j], -7.106, 2.17, z, 4.41, ['#b11861', '#08726c', '#ba3522'][j])
+    }
     if (i === 0) {
       box(g, navy, -4.1, 1.7, -4.7, 0.16, 5.4, 0.16)
       sign(g, 'GREEN ST', -3.9, 4.16, -4.7, 3.72, '#08705c')
       sign(g, 'WRIGHT ST', -3.9, 3.52, -4.7, 3.72, '#08705c')
     }
   }
-  sign(g, name, -7.31, Math.max(5.69, h - 1.32), 0, 8.3, i === 3 ? '#04705b' : '#132c5b')
+  if (i !== 4)
+    sign(
+      g,
+      name,
+      i === 2 ? -6.22 : -7.31,
+      i === 2 ? 4.17 : i === 1 ? 4.55 : h - 1.32,
+      i === 1 ? 2.07 : 0,
+      8.3,
+      i === 3 ? '#04705b' : '#132c5b',
+    )
   // The shelter lines up with the front door when the bus kneels.
   for (const z of [3.25, 6.75]) box(district, navy, -5.3, 0.94, z, 0.14, 3.88, 0.14)
   box(district, 0x1152b3, -5.16, 2.81, 5, 2.21, 0.28, 4.52)
@@ -98,8 +121,8 @@ function landmark(scene: T.Scene, name: string, i: number) {
   box(district, navy, -3.51, 0.99, 2.19, 0.11, 3.98, 0.11)
   sign(district, 'MTD • STOP', -3.4, 2.92, 2.19, 2.75, '#0755ab')
   sign(district, name, -3.41, 2.46, 2.19, 2.75, '#112453')
-  tree(district, 0)
-  tree(district, 18.4)
+  tree(district, i === 1 ? 15.43 : i === 0 || i === 7 ? -6.02 : 9.89)
+  tree(district, -12.28)
   return district
 }
 
@@ -126,13 +149,13 @@ export function street(scene: T.Scene) {
     const g = group(scene)
     const side = i < 2 ? -1 : 1
     if (side === 1) g.rotation.y = Math.PI
-    for (const offset of [-5, 5]) {
+    for (const offset of side < 0 ? [0] : [-5, 5]) {
       facade(g, offset, 9.75, 4.1 + ((i + offset + 5) % 3) * 1.25, offset < 0 ? 0xe58f53 : 0x985369)
       tree(g, offset + 3)
       box(g, navy, -4.3, 1.35, offset - 2, 0.1, 4.69, 0.1)
       box(g, 0xffda92, -4.3, 3.6, offset - 2, 0.47, 0.57, 0.47, true)
     }
-    sign(g, shops[i % 4], -7.8, 1.91, 5, 5.8, i % 2 ? '#b02e38' : '#12556b')
+    sign(g, shops[i % 4], -7.8, 1.91, side < 0 ? 0 : 5, 5.8, i % 2 ? '#b02e38' : '#12556b')
     return g
   })
   const reflections = group(scene)
@@ -168,6 +191,24 @@ export function street(scene: T.Scene) {
       }
     }
   }
+  const inbound = group(scene, -4.88)
+  box(inbound, 0xe2f3ff, 0, 1.09, 0, 2.93, 3.95, 11.83)
+  box(inbound, 0x1155a9, 0, 0.26, 0, 3.02, 1.7, 11.94)
+  box(inbound, navy, 0, 1.62, 5.94, 2.82, 2.35, 0.22)
+  for (let i = -2; i <= 2; i++) {
+    box(inbound, 0x10264f, 1.486, 1.94, 2.32 * i, 0.104, 1.61, 2.203)
+    box(inbound, 0x5195b2, 1.55, 2.242, 2.32 * i, 0.067, 0.762, 2.032, true)
+    box(inbound, 0xffbc3c, 1.551, 2.532, 2.32 * i, 0.082, 0.088, 2.066, true)
+  }
+  for (const side of [-1, 1]) {
+    box(inbound, 0x465e83, side * 0.688, 1.42, 6.07, 1.287, 1.62, 0.084)
+    box(inbound, 0xffffbd, side * 1.072, 0.347, 6.08, 0.542, 0.312, 0.17, true)
+    box(inbound, navy, 1.53, -0.536, side * 3.924, 0.24, 1.318, 1.419)
+    box(inbound, 0x9fbddc, 1.674, -0.536, side * 3.924, 0.117, 0.757, 0.796)
+  }
+  box(inbound, orange, 1.52, 0.831, 0, 0.081, 0.228, 11.94, true)
+  sign(inbound, 'MTD  •  22', 1.599, 1.906, 0, 4.792, '#164ea1')
+  sign(inbound, '22 ILLINI', 0, 2.595, 6.081, 2.66, '#241833')
   const traffic = group(scene)
   for (const side of [-1, 1])
     for (let j = -2; j <= 2; j++) {
@@ -199,7 +240,6 @@ export function street(scene: T.Scene) {
       sun.intensity = 1.56 - r.night * 0.67
       hemi.color.set([0xfffaff, 0xd6d5ff, 0xe7f5ff, 0xa9c2ff, 0xfff4cf][route])
       pool.color.set([0xffb44f, 0x48ffe3, 0xffe48f, 0x589aff, 0xffdf33][route])
-      pool.intensity = route === 3 ? 16 : 11
       const gradient = sky.createLinearGradient(0, 0, 0, 106)
       gradient.addColorStop(0, ['#ac5580', '#291e75', '#325487', '#0c143d', '#602681'][route])
       gradient.addColorStop(1, '#' + fog.color.getHexString())
@@ -235,7 +275,16 @@ export function street(scene: T.Scene) {
     const d = trip.distance
     gold.position.y = Math.sin(t * 2) * 0.71
     hemi.intensity = 2.08 - r.night * 0.28 + (level >= 3 ? hit * Math.sin(t * 42) * 0.57 : 0)
-    pool.position.set(-2.63, 2.96, 8 - (d % 16))
+    const pass = ((d % (spacing * stops.length)) - spacing * 3.5) * 2
+    inbound.visible = Math.abs(pass) < 28
+    if (inbound.visible) {
+      inbound.position.z = pass
+      pool.position.set(-2.54, 1.813, pass + 7.6)
+      pool.intensity = 14 + 73 * Math.max(0, 1 - Math.abs(pass + 7.6) / 10)
+    } else {
+      pool.position.set(-2.63, 2.96, 8 - (d % 16))
+      pool.intensity = route === 3 ? 16 : 11
+    }
     glow.color.setHex(encore ? 0xffb722 : route === 1 ? 0xff40c6 : 0xffb22a)
     glow.position.z = encore ? -0.8 : 1.4
     glow.intensity =
@@ -247,17 +296,17 @@ export function street(scene: T.Scene) {
     for (let i = 0; i < districts.length; i++) {
       const g = districts[i]
       const z = ((spacing * (i + 1) - (d % length) + length * 1.5) % length) - length / 2
-      g.visible = z > (cut ? -36 : -49) && z < (close ? 4 : 22)
+      g.visible = z > (close ? -25 : cut ? -36 : -49) && z < (close ? 11 : 30)
       if (g.visible) g.position.z = z
     }
     for (let i = 0; i < blocks.length; i++) {
       const g = blocks[i]
-      const z = i < 2 ? 30 - ((d + i * 40) % 80) : 30 - ((d + i * 20) % 80)
-      g.visible = (!cut || i < 2) && z > (cut ? -27 : -41) && z < (close ? 10 : 28)
+      const z = i < 2 ? 40 - ((d + 20 + i * 40) % 80) : 30 - ((d + i * 20) % 80)
+      g.visible = (!cut || i < 2) && z > (close ? -23 : cut ? -29 : -41) && z < (close ? 10 : 29)
       if (g.visible) g.position.z = z
     }
     if (reflections.visible) reflections.position.z = 3 - (d % 6)
-    traffic.visible = route === 2 && !cut
+    traffic.visible = route === 2 && !cut && !inbound.visible
     if (traffic.visible) traffic.position.z = ((t * 6.7 - d) % 8) - 4
   }
 }

@@ -3,12 +3,22 @@ import type { Ride } from './game'
 export const stops = [
   'GREEN & WRIGHT',
   'ILLINI UNION',
-  'ALMA MATER',
+  'MAIN QUAD',
   'COUNTY MARKET',
   'TRANSIT PLAZA',
   'ISR',
   'ARC',
   'CAMPUS TOWN',
+]
+export const landmarks = [
+  'Green St food strip',
+  'Altgeld & Alma',
+  'Foellinger Dome',
+  'Market awnings',
+  'Terminal clock',
+  'ISR towers',
+  'ARC colonnade',
+  'Campustown neon',
 ]
 export const spacing = 40
 export type Cue = 'bell' | 'doors' | 'engine'
@@ -19,6 +29,7 @@ export function journey(s: Ride) {
   const trip = {
     stop: 0,
     distance: 10,
+    inbound: 0,
     speed: 1,
     dip: 0,
     doors: 0,
@@ -33,6 +44,8 @@ export function journey(s: Ride) {
       const travelled = time < 2 ? 1.25 * time ** 2 : time < 8 ? 5 * (time - 1) : spacing - 1.25 * toStop ** 2
       trip.stop = leg % stops.length
       trip.distance = leg * spacing + travelled
+      // The other 22 meets us halfway from the Quad to County Market.
+      trip.inbound = ((trip.distance % (spacing * stops.length)) - spacing * 3.5) * 2
       trip.speed = Math.min(1, time / 2, toStop / 2)
       trip.boarding = time >= 10
       trip.dip = time < 2 ? -Math.sin((time * Math.PI) / 2) * 0.45 : Math.max(0, 1 - Math.abs(time - 10)) ** 2

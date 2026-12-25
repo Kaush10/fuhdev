@@ -32,7 +32,7 @@ describe('Louder and louder', () => {
     expect(volume(s)).toBe(40)
     expect(cost(s, 0)).toBe(10)
     expect(buy(s, 1)).toBe(false)
-    expect([54, 55, 74, 75, 94, 95, 119, 120, 150, 180].map(tier)).toEqual([0, 1, 1, 2, 2, 3, 3, 4, 5, 6])
+    expect([59, 60, 74, 75, 94, 95, 119, 120, 150, 180].map(tier)).toEqual([0, 1, 1, 2, 2, 3, 3, 4, 5, 6])
     s.owned.fill(5)
     expect(volume(s)).toBeGreaterThan(180)
   })
@@ -190,7 +190,7 @@ describe('Ride saves', () => {
     const offline = 2 * 4 * (4 + 30 * 2 * 2e9) * 1.28
     expect(state).toMatchObject({
       ...ride,
-      version: 4,
+      version: 5,
       mostGenerators: 32,
       surge: 6,
       aura: ride.aura + offline,
@@ -206,8 +206,9 @@ describe('Ride saves', () => {
     s.owned[1] = 10
     s.bought[35] = true
     s.bought[38] = true
+    const { lapTime, pull, bass, glance, encore, counters, bestGroove, allProps, purist, ...legacy } = s
     const v2 = {
-      ...s,
+      ...legacy,
       version: 2,
       mostGenerators: undefined,
       saved: 1000,
@@ -223,7 +224,7 @@ describe('Ride saves', () => {
     const { state, offline, valid } = load(JSON.stringify(v2), 4000)
     expect(valid).toBe(true)
     expect(state).toMatchObject({
-      version: 4,
+      version: 5,
       mostGenerators: 10,
       perks: v2.perks,
       route: 2,
@@ -284,6 +285,10 @@ describe('Bus Hype', () => {
   it('counts every permanent milestone once at full completion', () => {
     const s = {
       ...fresh(),
+      counters: 7,
+      bestGroove: 8,
+      allProps: true,
+      purist: true,
       peak: 180,
       gold: 10,
       sneaks: 1,
@@ -295,9 +300,9 @@ describe('Bus Hype', () => {
       yells: 100,
       route: 4,
     }
-    expect(achievements).toHaveLength(18)
-    expect(hypePercent(s)).toBe(72)
-    expect(rates(s).click).toBeCloseTo(256 * 1.72)
+    expect(achievements).toHaveLength(24)
+    expect(hypePercent(s)).toBe(96)
+    expect(rates(s).click).toBeCloseTo(256 * 1.96)
   })
   it('fires only inside the lung sweet spot and honors the capacity upgrade', () => {
     const s = fresh()

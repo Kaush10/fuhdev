@@ -38,9 +38,15 @@ export function load(raw: string | null, now: number) {
   if (s?.version === 3) {
     Object.assign(s, { version: 4, lapTime: blank.lapTime, encore: 0, pull: 0, bass: 0, glance: 0 })
   }
+  if (s?.version === 4) {
+    Object.assign(s, { version: 5, counters: 0, bestGroove: 0, allProps: false, purist: false })
+  }
   if (
     !s ||
-    s.version !== 4 ||
+    s.version !== 5 ||
+    !Number.isSafeInteger(s.counters) ||
+    s.counters > 7 ||
+    !Number.isSafeInteger(s.bestGroove) ||
     s.lapTime >= stops.length * 12 ||
     s.encore > 10 ||
     s.pull > 3 ||

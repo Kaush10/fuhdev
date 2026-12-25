@@ -11,17 +11,25 @@ export function group(parent: T.Object3D, x = 0, y = 0, z = 0) {
 const cube = new T.BoxGeometry()
 const matte = new T.MeshLambertMaterial({ vertexColors: true })
 const bright = new T.MeshBasicMaterial({ vertexColors: true })
+export const pixelScale = { value: 1 }
 // Quantize in the surface shader so pixel shading needs no second render target.
 for (const material of [matte, bright]) {
   material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <dithering_fragment>',
-      `
-      float grain = fract(dot(floor(gl_FragCoord.xy),vec2(0.5,0.75))) - .375;
+    shader.uniforms.pixelScale = pixelScale
+    shader.fragmentShader =
+      'uniform float pixelScale;\n' +
+      shader.fragmentShader.replace(
+        '#include <dithering_fragment>',
+        `
+      vec2 p = floor(gl_FragCoord.xy);
+      vec2 hi = mod(p, 2.), lo = mod(floor(p * .5), 2.);
+      float bayer = dot(abs(vec2(hi.x,lo.x) - vec2(hi.y,lo.y)), vec2(8.,2.))
+                  + dot(vec2(hi.y,lo.y), vec2(4.,1.));
+      float grain = ((bayer + .5) / 16. - .5) * pixelScale;
       vec3 rgb = (gl_FragColor.rgb - .45) * 1.075 + vec3(.465,.455,.46);
       gl_FragColor.rgb = floor(rgb * 30. + .5 + grain*.68)/30.;
     `,
-    )
+      )
   }
 }
 const parts = new Map<T.Object3D, [T.BufferGeometry[], T.BufferGeometry[]]>()

@@ -421,6 +421,8 @@ footer button {
   text-align: center;
 }
 #yell {
+  will-change: transform;
+  position: relative;
   touch-action: none;
 }
 #hint {
@@ -1363,4 +1365,155 @@ dialog textarea {
 }
 .hype .meter div {
   background: #62ffbd;
+}
+#bulk {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: #0e1730;
+  padding: 7px 10px;
+}
+#bulk span {
+  color: #afc9ee;
+  font: 700 12px var(--pixel);
+  margin: 0 10px 0 3px;
+}
+#bulk button {
+  flex: 1;
+  border-radius: 4px;
+  min-height: 34px;
+  background: #243657;
+  color: #cfdefb;
+}
+#bulk button[aria-pressed=true] {
+  background: var(--gold);
+  color: var(--ink);
+  box-shadow: inset 0 -3px #d9821a;
+}
+#milestone {
+  background: #182647;
+  border-left: 4px solid var(--blue);
+  border-radius: 3px;
+  padding: 8px 11px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #a9bfe0;
+  margin-bottom: 9px;
+}
+#milestone div {
+  display: flex;
+  justify-content: space-between;
+}
+#milestone div:first-child {
+  font: 700 12px var(--pixel);
+  color: var(--blue);
+  margin-bottom: 3px;
+}
+#items #milestone b {
+  color: var(--white);
+  font: inherit;
+}
+#items #milestone #next-db {
+  color: var(--gold);
+}
+#tactic {
+  position: absolute;
+  top: calc(max(env(safe-area-inset-top), var(--pad)) + 148px);
+  right: var(--pad);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 3px solid var(--ink);
+  border-radius: 7px;
+  background: #11224e;
+  padding: 8px 12px 11px;
+  font-size: 14px;
+  pointer-events: none;
+  overflow: hidden;
+}
+#tactic b {
+  padding: 7px 5px;
+  transform: rotate(-7deg);
+  border: 2px solid #acfbff;
+  background: #185beb;
+  color: white;
+  font: 700 14px var(--pixel);
+}
+#tactic strong {
+  display: block;
+  font: 700 13px var(--pixel);
+  color: var(--blue);
+}
+#tactic:after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 4px;
+  background: var(--blue);
+  animation: countdown 8s linear forwards;
+  transform-origin: left;
+}
+@keyframes countdown {
+  to { transform: scaleX(0) }
+}
+#yell i {
+  display: inline-block;
+  width: 0.48em;
+  height: 0.48em;
+  vertical-align: 0.09em;
+  background: var(--ink);
+  margin-right: 0.62em;
+  outline: 0.1em solid var(--ink);
+  outline-offset: 0.1em;
+  transform: rotate(45deg);
+}
+#yell.beat {
+  outline: 3px solid #6fffd3;
+  outline-offset: 4px;
+}
+#yell.beat i {
+  background: #58ffce;
+  box-shadow: 0 0 0 0.13em var(--ink);
+}
+#burst small {
+  display: block;
+  font: 700 clamp(13px, 1.25cqw, 18px) var(--pixel);
+  color: #6fffd3;
+  text-align: center;
+}
+@container (max-width:620px) or (aspect-ratio < 1) {
+  #tactic {
+    top: auto;
+    top: calc(max(env(safe-area-inset-top), var(--pad)) + 180px);
+    bottom: auto;
+    right: 50%;
+    transform: translateX(50%);
+    width: max-content;
+    padding: 5px 10px 8px;
+    font-size: 13px;
+  }
+  #status:has(#buff:not(:empty), #prize:not([hidden])) + #tactic {
+    top: 28%;
+  }
+  #tactic b, #tactic strong {
+    font-size: 12px;
+  }
+  #yell {
+    padding-inline: 0.85em;
+  }
+  #burst b {
+    font-size: 4.45cqw;
+  }
+}
+@container (max-width:620px) and (max-height:560px) {
+  #tactic,
+  #status:has(#buff:not(:empty), #prize:not([hidden])) + #tactic {
+    top: auto;
+    bottom: 114px;
+    padding-block: 2px 5px;
+    font-size: 11px;
+  }
+  #yell i {
+    display: none;
+  }
 }

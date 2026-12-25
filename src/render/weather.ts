@@ -37,6 +37,23 @@ export function weather(bus: T.Group) {
   }
   const shafts = new T.Mesh(mergeGeometries(slices), lit)
   bus.add(shafts)
+  const beams = new T.Mesh(
+    mergeGeometries(
+      [-1, 1].flatMap((side) => [
+        new T.PlaneGeometry(0.97, 5.73)
+          .rotateX(1.062)
+          .rotateY(-1.28)
+          .translate(0, 1.51, side * 0.93),
+        new T.PlaneGeometry(0.96, 5.26)
+          .rotateX(-Math.PI / 2)
+          .rotateY(-1.28)
+          .translate(0, 0.072, side * 0.93),
+      ]),
+    ),
+    lit.clone(),
+  )
+  beams.material.opacity = 0.81
+  bus.add(beams)
   const rails = group(bus),
     near = group(rails)
   for (const side of [-1, 1]) {
@@ -74,7 +91,9 @@ export function weather(bus: T.Group) {
     window.rotation.y = (-side * Math.PI) / 2
     rain.add(window)
   }
-  return (t: number, route: number, encore: number, cut: boolean) => {
+  return (t: number, route: number, encore: number, cut: boolean, pass: number) => {
+    beams.position.z = pass + 7.6
+    beams.visible = Math.abs(beams.position.z) < 7.7
     shafts.visible = route === 0 || route === 4 || encore > 0
     lit.opacity = (encore ? 0.56 : route === 4 ? 0.46 : 0.34) + Math.sin(t * 1.4) * 0.04
     rails.visible = route === 1
