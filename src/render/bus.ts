@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { box, canvas, group, panel, weld } from './blocks'
-import { stops, type Trip } from './route'
+import { stops, type Trip } from '../route'
+import { toys } from './toys'
 import { passengers, rearview } from './passengers'
 import type { Ride } from '../game'
 
@@ -109,7 +110,7 @@ export function interior(bus: T.Group) {
     for (let i = 0; i < 7; i++) {
       const z = i * 1.443 - 3.82
       box(rails, steel, side * 1.21, 3.607, z, 0.047, 0.384, 0.06)
-      if (i < 2 || (side < 0 && i === 5)) continue
+      if (i < 2 || i === 5 || (side > 0 && i === 4)) continue
       const strap = group(rails, side * 1.21, 3.416, z)
       straps.push(strap)
       box(strap, navy, 0, -0.042, 0, 0.113, 0.203, 0.105)
@@ -173,7 +174,7 @@ export function interior(bus: T.Group) {
     box(door, gold, 0.09, -0.31, 0, 0.07, 0.058, 0.93)
     return { door, side }
   })
-  speaker.position.set(-1.96, 2.37, 0.56)
+  speaker.position.set(-1.96, 2.653, 0.56)
   speaker.rotation.y = 0.56
   box(speaker, navy, 0, 0.266, 0, 0.31, 0.24, 0.172)
   box(speaker, steel, 0, 0.283, 0.1, 0.184, 0.143, 0.042)
@@ -188,8 +189,11 @@ export function interior(bus: T.Group) {
   panel(speaker, brand, 0.155, 0.083, 0, 0, 0.18, true)
   const { mirror, glance } = rearview(roof)
   const cheer = passengers(bus)
-  const cord = group(bus, 2.037, 2.498, 2.151)
-  box(cord, 0xfffb85, 0.172, -0.202, 0, 0.476, 0.056, 0.054, true, 0.959)
+  const cord = group(bus)
+  const string = group(bus)
+  box(string, 0xffdc17, 0, -0.5, 0, 0.044, 1, 0.049, true)
+  box(string, navy, 0, -0.074, 0, 0.137, 0.148, 0.121)
+  const props = toys(cord, speaker, mirror)
   box(cord, 0xffbf13, 0, 0.127, 0, 0.086, 0.292, 0.096, true)
   for (const side of [-1, 1]) box(cord, 0xffd827, side * 0.22, 0.064, 0, 0.067, 0.352, 0.082, true)
   box(cord, 0xffec49, 0, 0.234, 0, 0.495, 0.085, 0.105, true)
@@ -294,23 +298,28 @@ export function interior(bus: T.Group) {
     portrait: boolean,
     trip: Trip,
     overcharge: number,
+    pulse: number,
   ) {
     chassis.visible = cut
     roof.visible = near.visible = !cut
     rails.visible = marquee.visible = !close
     marquee.position.z = portrait ? 0.909 : 1.558
-    if (!cut && !close) glance(t, s, level, event === 2, portrait)
+    if (!cut && !close) glance(t, s, level, event === 2, portrait, pulse)
     mirror.visible = seats.visible = !close
-    cheer(t, s, hit, close)
+    cheer(t, s, hit, close, pulse)
     if (cut) for (const wheel of wheels) wheel.rotation.x = trip.distance / 0.67
     for (const { door, side } of doors) door.position.z = 5.22 + side * (0.47 + trip.doors * 0.75)
-    cord.visible = event === 0
+    cord.visible = string.visible = !close
     if (cord.visible) {
-      cord.position.z = portrait ? 0.159 : 2.151
-      cord.position.x = portrait ? 1.933 : 2.037
+      const tug = Math.max(0, s.pull - 2.43) / 0.57
+      const drop = Math.sin(tug * Math.PI) * tug * 0.482
+      cord.position.set(portrait ? 1.71 : 1.77, (portrait ? 3.06 : 2.86) - drop, portrait ? 0.82 : 2.19)
+      string.position.set(cord.position.x, 3.83, cord.position.z)
+      string.scale.y = 3.63 - cord.position.y
+      sparks.visible = event === 0
       sparks.rotation.z = t * 0.873
-      cord.rotation.z = 0.09 * Math.sin(t * 6)
-      cord.scale.setScalar(1 + Math.sin(t * 8) * 0.085)
+      cord.rotation.z = (0.043 + tug * 0.28) * Math.sin(t * 7)
+      cord.scale.setScalar(event === 0 ? 1.26 + Math.sin(t * 8) * 0.085 : portrait ? 1.21 : 1)
     }
     crowd.visible = event === 1
     crowd.position.set(-2.78, 2.391 + 0.046 * Math.sin(t * 8), 2.134 - (12 - remaining) * 0.319)
@@ -322,8 +331,10 @@ export function interior(bus: T.Group) {
         : level < 2 || hit < 0.16 || Math.sin(t * 37) > -0.94 + level * 0.117
     pa.visible = !!s.owned[8]
     pa.position.y = -0.025 * (1 + Math.sin(t * 14))
-    speaker.visible = !!s.owned[4]
-    speaker.scale.setScalar(1 + 0.157 * Math.abs(Math.sin(t * 6.4)) + 0.17 * hit)
+    speaker.visible = !close && !!s.owned[4]
+    speaker.scale.setScalar(
+      (portrait ? 1.28 : 1) + (s.bass > 4 ? 0.43 : 0.157) * Math.abs(Math.sin(t * 6.4)) + 0.17 * hit,
+    )
     const rattle = level >= 3 ? hit * Math.sin(t * 68) * 0.026 : 0
     near.position.x = rattle
     far.position.x = -rattle
@@ -342,5 +353,5 @@ export function interior(bus: T.Group) {
       }
     if (!cut && !close) map.offset.y = 1 - (trip.stop + 1) / stops.length
   }
-  return { frame, eventTargets }
+  return { frame, eventTargets, props }
 }

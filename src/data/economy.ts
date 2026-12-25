@@ -2,7 +2,7 @@ export const routes = [
   { line: '22 ILLINI', name: 'Sunset', cost: 0, color: '#ff8648', sky: 0xffb06e, light: 0xffad61, night: 0 },
   {
     line: '12 TEAL',
-    name: 'Campus Dusk',
+    name: 'Neon Dusk',
     cost: 200_000,
     color: '#54ead1',
     sky: 0x937ddd,
@@ -12,7 +12,7 @@ export const routes = [
   { line: '10 GOLD', name: 'Twilight', cost: 12e6, color: '#ffdb45', sky: 0xffac8b, light: 0xffec99, night: 0.1 },
   {
     line: '50 GREEN',
-    name: 'Midnight rain',
+    name: 'Rainy Night',
     cost: 1e9,
     color: '#74ef90',
     sky: 0x19295b,
@@ -21,7 +21,7 @@ export const routes = [
   },
   {
     line: '1 YELLOW',
-    name: 'Electric overdrive',
+    name: 'Golden Overdrive',
     cost: 1e12,
     color: '#ffed70',
     sky: 0xffce4d,
@@ -35,7 +35,7 @@ export const gear = [
   { name: 'The Hype Man', cost: 24, rate: 2, db: 3, perk: 'OHHH! on beat' },
   { name: 'Seat-Back Beatboxer', cost: 125, rate: 12, db: 4, perk: 'Free percussion' },
   { name: '0.5x Lens Cameraman', cost: 780, rate: 68, db: 4, perk: '+2% crit each, up to 30%' },
-  { name: 'JBL Clip on the Pole', cost: 5_600, rate: 510, db: 6, perk: 'Bluetooth acquired' },
+  { name: 'JBL Clip on the Pole', cost: 5_600, rate: 510, db: 6, perk: 'Tap for 2× yells' },
   { name: 'Handheld Megaphone', cost: 42_000, rate: 4_200, db: 12, perk: 'Deep fried vocals' },
   { name: 'Mid-Bus Chorus', cost: 530_000, rate: 52_000, db: 6, perk: 'Everybody in' },
   { name: 'Back-Window Acoustics', cost: 9e6, rate: 850_000, db: 7, perk: 'Echo window +80 ms' },

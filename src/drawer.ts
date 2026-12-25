@@ -93,7 +93,7 @@ export function drawer(s: Ride, purchase: (reset: boolean) => void) {
         `<div class="saves"><button id="export">Export save</button><button id="import">Import save</button></div>
         <div class="hype"><strong>Bus Hype +${percent}%</strong> ${percent / 4} / ${achievements.length}
         <div class="meter"><div style="width:${(100 * percent) / (4 * achievements.length)}%"></div></div>
-        Each achievement adds 4% Aura forever.</div>` +
+        Each achievement adds 4% Aura forever. Fill the eight stops under the route badge for 10 seconds of double echoes.</div>` +
         row('Transit Clout', clout(s) + '×') +
         row('Lifetime Aura', fmt(s.total)) +
         row('Peak volume', s.peak + ' dB') +

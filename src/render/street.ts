@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { routes } from '../data/economy'
 import { box, canvas, group, panel, texture } from './blocks'
-import { spacing, stops, type Trip } from './route'
+import { spacing, stops, type Trip } from '../route'
 
 const cream = 0xffdfac,
   navy = 0x243550,
@@ -135,24 +135,38 @@ export function street(scene: T.Scene) {
     sign(g, shops[i % 4], -7.8, 1.91, 5, 5.8, i % 2 ? '#b02e38' : '#12556b')
     return g
   })
-  const rain = group(scene)
-  const drops = canvas(256, 96)
-  for (let i = 0; i < 100; i++) {
-    drops.fillStyle = i % 3 ? '#94caff99' : '#80f9ffff'
-    const x = (Math.random() * 256) | 0,
-      y = (Math.random() * 96) | 0
-    for (let k = 0; k < 3 + (i % 6); k++) drops.fillRect(x + (k >> 1), y + k, 1, 2)
-  }
-  const streaks = texture(drops)
-  streaks.wrapS = streaks.wrapT = T.RepeatWrapping
-  streaks.repeat.set(2, 1)
-  const glass = new T.MeshBasicMaterial({ map: streaks, transparent: true, depthWrite: false })
-  const pane = new T.PlaneGeometry(13, 1.82)
+  const reflections = group(scene)
   for (const side of [-1, 1]) {
-    const window = new T.Mesh(pane, glass)
-    window.position.set(side * 2.43, 1.95, 0)
-    window.rotation.y = (-side * Math.PI) / 2
-    rain.add(window)
+    for (let i = -3; i <= 3; i++) {
+      const z = i * 6 + side * 1.48
+      const color = i % 2 ? 0xffbc54 : 0x5ddcfe
+      box(reflections, navy, side * 3.52, 1.29, z, 0.078, 4.6, 0.078)
+      box(reflections, color, side * 3.52, 3.49, z, 0.178, 0.708, 0.243, true)
+      for (let j = 0; j < 7; j++) {
+        box(
+          reflections,
+          color,
+          side * (3.32 - j * 0.07),
+          -0.946,
+          z - 0.19 * j,
+          0.052,
+          0.023,
+          1.36 - 0.156 * j,
+          true,
+        )
+        box(
+          reflections,
+          color,
+          side * 3.46,
+          3.45 - j * 0.19,
+          z - 0.09 * j,
+          0.032,
+          0.046,
+          0.63 - j * 0.081,
+          true,
+        )
+      }
+    }
   }
   const traffic = group(scene)
   for (const side of [-1, 1])
@@ -166,7 +180,17 @@ export function street(scene: T.Scene) {
     box(gold, 0xffec78, x, Math.cos(j * 4.41) * 2.3 + 2, -7.2 - (j % 7), 0.123, 0.175, 0.112, true, j * 0.786)
   }
   let line = -1
-  return (t: number, route: number, level: number, hit: number, cut: boolean, close: boolean, trip: Trip) => {
+  return (
+    t: number,
+    route: number,
+    level: number,
+    hit: number,
+    cut: boolean,
+    close: boolean,
+    trip: Trip,
+    encore: number,
+    pulse: number,
+  ) => {
     const r = routes[route]
     if (line !== route) {
       line = route
@@ -205,14 +229,20 @@ export function street(scene: T.Scene) {
       sky.globalAlpha = 1
       skyMap.needsUpdate = true
       gold.visible = route === 4
-      rain.visible = route === 3
+      reflections.visible = route === 3
     }
     curb.visible = !cut
     const d = trip.distance
     gold.position.y = Math.sin(t * 2) * 0.71
     hemi.intensity = 2.08 - r.night * 0.28 + (level >= 3 ? hit * Math.sin(t * 42) * 0.57 : 0)
     pool.position.set(-2.63, 2.96, 8 - (d % 16))
-    glow.intensity = (level > 2 ? 6 + hit * 13 : 0) + (route === 4 ? 5 : 0)
+    glow.color.setHex(encore ? 0xffb722 : route === 1 ? 0xff40c6 : 0xffb22a)
+    glow.position.z = encore ? -0.8 : 1.4
+    glow.intensity =
+      (level > 2 ? 6 + hit * 13 : 0) +
+      (route === 4 ? 10 : route === 1 ? 7 : 0) +
+      (encore ? 22 + 26 * pulse : 0)
+    if (encore) hemi.intensity += pulse * 0.52
     const length = spacing * stops.length
     for (let i = 0; i < districts.length; i++) {
       const g = districts[i]
@@ -226,7 +256,7 @@ export function street(scene: T.Scene) {
       g.visible = (!cut || i < 2) && z > (cut ? -27 : -41) && z < (close ? 10 : 28)
       if (g.visible) g.position.z = z
     }
-    if (rain.visible) streaks.offset.set(t * 0.123, t * 0.794)
+    if (reflections.visible) reflections.position.z = 3 - (d % 6)
     traffic.visible = route === 2 && !cut
     if (traffic.visible) traffic.position.z = ((t * 6.7 - d) % 8) - 4
   }

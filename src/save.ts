@@ -1,3 +1,4 @@
+import { stops } from './route'
 import { routes } from './data/economy'
 import { advance, fresh, recordGear, saveKey, type Ride } from './game'
 
@@ -34,9 +35,17 @@ export function load(raw: string | null, now: number) {
     s.version = 3
     s.mostGenerators = 0
   }
+  if (s?.version === 3) {
+    Object.assign(s, { version: 4, lapTime: blank.lapTime, encore: 0, pull: 0, bass: 0, glance: 0 })
+  }
   if (
     !s ||
-    s.version !== 3 ||
+    s.version !== 4 ||
+    s.lapTime >= stops.length * 12 ||
+    s.encore > 10 ||
+    s.pull > 3 ||
+    s.bass > 8 ||
+    s.glance > 45 ||
     Object.keys(s).length !== Object.keys(blank).length ||
     !Object.entries(blank).every(([k, value]) => {
       const field = s[k as keyof Ride]

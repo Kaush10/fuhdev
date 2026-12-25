@@ -1,3 +1,5 @@
+import type { Ride } from './game'
+
 export const stops = [
   'GREEN & WRIGHT',
   'ILLINI UNION',
@@ -12,8 +14,8 @@ export const spacing = 40
 export type Cue = 'bell' | 'doors' | 'engine'
 
 // Two seconds each to accelerate, brake and board, with six seconds at cruise.
-export function journey() {
-  let elapsed = 3
+export function journey(s: Ride) {
+  let elapsed = s.lapTime
   const trip = {
     stop: 0,
     distance: 10,
@@ -24,6 +26,7 @@ export function journey() {
     step(dt: number): Cue | undefined {
       const last = elapsed % 12
       elapsed += dt
+      s.lapTime = elapsed % (12 * stops.length)
       const time = elapsed % 12
       const leg = Math.floor(elapsed / 12)
       const toStop = Math.max(0, 10 - time)
@@ -35,10 +38,14 @@ export function journey() {
       trip.dip = time < 2 ? -Math.sin((time * Math.PI) / 2) * 0.45 : Math.max(0, 1 - Math.abs(time - 10)) ** 2
       trip.doors = Math.max(0, Math.min(1, (time - 10) * 3, (12 - time) * 3))
       if (time < last) return 'engine'
-      if (last < 10 && trip.boarding) return 'doors'
+      if (last < 10 && trip.boarding) {
+        if (trip.stop === stops.length - 1) s.encore = 10
+        return 'doors'
+      }
       if (last < 8 && time >= 8) return 'bell'
     },
   }
+  trip.step(0)
   return trip
 }
 export type Trip = ReturnType<typeof journey>

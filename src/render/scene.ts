@@ -3,13 +3,16 @@ import { bake, group } from './blocks'
 import { interior } from './bus'
 import { characters } from './characters'
 import { effects } from './effects'
-import { journey } from './route'
+import { journey } from '../route'
 import { street } from './street'
-import type { Ride } from '../game'
+import { banter } from '../banter'
+import type { Ride, yell } from '../game'
+import { comic } from './comic'
+import { weather } from './weather'
 
 export const cameras = ['Aisle POV', 'Dev Cam', 'Side Cutaway', 'Hype Orbit']
 
-export function createScene(canvas: HTMLCanvasElement, s: Ride) {
+export function createScene(canvas: HTMLCanvasElement, layer: HTMLCanvasElement, s: Ride) {
   const context = canvas.getContext('webgl2', {
     alpha: false,
     antialias: false,
@@ -20,9 +23,11 @@ export function createScene(canvas: HTMLCanvasElement, s: Ride) {
   const scene = new T.Scene()
   const bus = group(scene)
   const road = street(scene)
-  const trip = journey()
+  const trip = journey(s)
   const inside = interior(bus)
-  const animate = characters(bus, scene)
+  const speech = banter()
+  const { animate, heads } = characters(bus, scene, speech)
+  const sky = weather(bus)
   const fx = effects(bus)
   bake()
   // All block meshes and textured panels move with their parent joints.
@@ -41,15 +46,45 @@ export function createScene(canvas: HTMLCanvasElement, s: Ride) {
     camera.aspect = w / h
     const scale = s.resolution / Math.max(w, h)
     renderer.setSize(Math.round(w * scale), Math.round(h * scale), false)
+    const pixel = Math.max(1.55, Math.min(3, w / 420))
+    layer.width = Math.round(w / pixel)
+    layer.height = Math.round(h / pixel)
   }
   new ResizeObserver(resize).observe(canvas)
   resize()
+  const bubbles = comic(layer, heads, speech)
   let t = 0,
     lastAspect = 0
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const from = new T.Vector3(),
+    rotation = new T.Quaternion()
+  let previous = -1,
+    elapsed = 1,
+    fov = 0
   return {
     resize,
-    yell: fx.yell,
+    tier: speech.tier,
+    yell(result: ReturnType<typeof yell>) {
+      fx.yell(result.mega, !!(result.jackpot && s.encore))
+      return speech.call(result)
+    },
+    pick(x: number, y: number, tap = false) {
+      return inside.props.pick(camera, x / canvas.clientWidth, y / canvas.clientHeight, tap)
+    },
+    postcard(done: BlobCallback) {
+      // Read the freshly drawn frame before the browser discards its drawing buffer.
+      for (const tag of fx.returns) tag.visible = false
+      inside.props.frame(0, true)
+      renderer.render(scene, camera)
+      const photo = document.createElement('canvas')
+      const scale = Math.ceil(1440 / s.resolution)
+      photo.width = canvas.width * scale
+      photo.height = canvas.height * scale
+      const ctx = photo.getContext('2d')!
+      ctx.imageSmoothingEnabled = false
+      ctx.drawImage(canvas, 0, 0, photo.width, photo.height)
+      photo.toBlob(done)
+    },
     reward: fx.reward,
     anchor,
     trip,
@@ -63,6 +98,7 @@ export function createScene(canvas: HTMLCanvasElement, s: Ride) {
       echo: number,
       next: number,
       level: number,
+      pulse: number,
     ) {
       const slow = s.crash > 1.18 ? 0.3 : 1
       t += dt * slow
@@ -80,9 +116,14 @@ export function createScene(canvas: HTMLCanvasElement, s: Ride) {
       bus.rotation.x = reduced ? 0 : trip.dip * 0.018
       bus.position.y = bounce * trip.speed - trip.dip * 0.043 + (level >= 4 ? rumble * 0.086 : 0)
       bus.rotation.z = Math.sin(t * 1.53) * 0.01 * trip.speed + rumble * 0.009
-      road(t, s.route, level, hit, cut, close, trip)
-      inside.frame(t, s, level, hit, cut, close, event, remaining, camera.aspect < 1, trip, mega)
-      animate(t, s, level, hit, inhale, mega, close)
+      if (cam !== previous) {
+        from.copy(camera.position)
+        rotation.copy(camera.quaternion)
+        fov = camera.fov
+        elapsed = reduced || previous < 0 ? 1 : 0
+        previous = cam
+        inside.props.pick(camera, -1, -1, false)
+      }
       const aspect = camera.aspect
       const portrait = aspect < 1
       const lastFov = camera.fov
@@ -100,9 +141,9 @@ export function createScene(canvas: HTMLCanvasElement, s: Ride) {
         camera.fov = T.MathUtils.radToDeg(2 * Math.atan(Math.max(0.33, 0.7 / aspect)))
       } else if (cam === 3) {
         camera.position.set(
-          1.53 * Math.sin(t * 0.52),
-          2.44 + 0.43 * Math.cos(t * 0.72),
-          -0.69 + 1.4 * Math.cos(t * 0.52),
+          1.35 * Math.sin(t * 0.52),
+          2.61 + 0.32 * Math.cos(t * 0.72),
+          -0.32 + 1.16 * Math.cos(t * 0.52),
         )
         camera.lookAt(0, 2.07, -4.22)
         camera.fov = portrait ? 85 : 64
@@ -111,6 +152,21 @@ export function createScene(canvas: HTMLCanvasElement, s: Ride) {
         camera.lookAt(0, 1.937, -3.55)
         camera.fov = portrait ? 91 : Math.max(55, 82 / aspect)
       }
+      if (elapsed < 1) {
+        elapsed = Math.min(1, elapsed + dt / 0.48)
+        const weight = (1 - elapsed) ** 3
+        camera.position.lerp(from, weight)
+        camera.quaternion.slerp(rotation, weight)
+        camera.fov += (fov - camera.fov) * weight
+      }
+      const outside = camera.position.x > 1.82
+      const rear = !outside && (close || cam === 3 || camera.position.z < 3.3)
+      speech.step(dt)
+      sky(t, s.route, s.encore, outside)
+      road(t, s.route, level, hit, outside, rear, trip, s.encore, pulse)
+      inside.frame(t, s, level, hit, outside, rear, event, remaining, portrait, trip, mega, pulse)
+      inside.props.frame(dt)
+      animate(t, s, level, hit, inhale, mega, rear)
       const tension = reduced ? 0 : inhale ** 2
       const zoom = 1 + force * (cut ? 0.025 : 0.087) + (s.crash && !cut ? 0.02 : 0) + tension * 0.086
       if (camera.zoom !== zoom || lastFov !== camera.fov || camera.aspect !== lastAspect) {
@@ -121,7 +177,9 @@ export function createScene(canvas: HTMLCanvasElement, s: Ride) {
       const shake = (level >= 4 ? force * 0.022 : force * 0.006) + tension * 0.003
       camera.projectionMatrix.elements[8] = title && !portrait ? -0.434 : Math.sin(t * 84) * shake
       camera.projectionMatrix.elements[9] = title ? (portrait ? 0.145 : 0.035) : Math.cos(t * 71) * shake
+      camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
       renderer.render(scene, camera)
+      bubbles(camera, rear, cam === 0)
       if (event >= 0) {
         projected.setFromMatrixPosition(inside.eventTargets[event].matrixWorld).project(camera)
         anchor.x = (1 + projected.x) / 2
@@ -131,7 +189,8 @@ export function createScene(canvas: HTMLCanvasElement, s: Ride) {
           projected.z > 0 &&
           Math.abs(projected.x) < 1 &&
           Math.abs(projected.y) < 1 &&
-          (!(cut || close) || event !== 2)
+          inside.eventTargets[event].visible &&
+          !(outside && event === 2)
       }
       return cue
     },

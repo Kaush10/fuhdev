@@ -14,8 +14,12 @@
         aria-label="Moving MTD bus. Tap to yell, or hold and release for a mega echo."
       ></canvas>
       <div id="shade"></div>
+      <canvas id="comic" aria-hidden="true"></canvas>
       <header>
-        <div id="line"><img src="./bus.svg" alt="" /><span id="route"></span><span id="stop"></span></div>
+        <div id="line">
+          <img src="./bus.svg" alt="" /><span id="route"></span><span id="stop"></span
+          ><i id="loop" role="progressbar" aria-label="Stops to Encore" aria-valuemax="8"></i>
+        </div>
         <div id="sound">
           <button id="mix" aria-label="Volume controls" aria-expanded="false"><i></i></button>
           <div id="levels" hidden>
@@ -51,10 +55,12 @@
             <span id="mood"></span>
           </div>
         </div>
-        <div id="buff"></div>
+        <div id="status">
+          <div id="buff"></div>
+          <div id="prize" hidden></div>
+        </div>
         <button id="event" hidden><b></b><span></span></button>
         <div id="echo" hidden><span></span><i></i></div>
-        <div id="prize" hidden></div>
         <div id="burst"></div>
         <div id="lungs" hidden>
           <span>INHALE</span>
@@ -65,6 +71,11 @@
             <button id="view"></button>
             <div id="choices" hidden></div>
             <button id="quality"></button>
+            <button id="postcard" aria-label="Save Postcard (P)" title="Save Postcard (P)">
+              <svg width="22" height="18" viewBox="0 0 11 9" fill="currentColor" aria-hidden="true">
+                <path fill-rule="evenodd" d="M0 2H3V0H8V2H11V9H0ZM3 3V8H8V3ZM4 4H7V7H4Z" />
+              </svg>
+            </button>
           </div>
           <div id="action">
             <button id="yell" class="gold">Yell “Fuh You Dev!”</button>
