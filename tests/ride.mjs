@@ -206,10 +206,10 @@ async function board(browser, engine, hasTouch = false) {
         if (gl?.getError()) return 'WebGL error'
         const boxes = [
           ...document.querySelectorAll(
-            '#line,.plate,footer>button,#view,#yell,#tactic,#gate,#run,#strikes,#echo,#lungs,#award,#toast,#buff,#prize,#caption,#event[data-bonus="2"],h1,#menu,#skip,#answer,.corner,#clock,#pause,#banner,#warning,#pad,#strikes-pad>button,.combo,#hurry,#result,#bar>*,#hub nav button',
+            '#line,.plate,footer>button,#view,#yell,#tactic,#gate,#run,#strikes,#echo,#lungs,#award,#toast,#buff,#prize,#caption,#event[data-bonus="2"],h1,#menu,#skip,#answer,.corner,#clock,#pause,#banner,#cut,#readout dl,#readout button,#warning,#pad,#strikes-pad>button,.combo,#hurry,#result,#bar>*,#hub nav button',
           ),
         ]
-          .filter((node) => node.checkVisibility())
+          .filter((node) => node.checkVisibility({ visibilityProperty: true }))
           .map((node) => ({ node, name: node.id || node.dataset.act || node.dataset.tab || node.className || node.localName, box: node.getBoundingClientRect() }))
           .filter(({ box }) => box.width > 1)
         for (const { node, name, box: a } of boxes) {
@@ -257,12 +257,17 @@ const middle = {
   cred: 80, clout: 210, crew: [4, 3, 2, 1], props: [true, true, true], loadout: [0, 1, 2], stars: [3, 2], relics: [true], tree: [true, true], peak: 132,
   yells: 900, megas: 44, crashes: 9, parries: 6, sneaks: 3, counters: 63, stamps: 1023, income: [2e12, 2.4e12, 4e11, 2e11],
 }
+// Everything a second lap and a long night outside McDonald's can win.
+const champ = {
+  ...strong, relics: Array(7).fill(true), cups: [1, 2, 3, 1, 2, 3], endless: 9, bestCombo: 16, bestDamage: 74, bestRank: 4,
+  hardWins: 2, bossWins: 1, clean: 1, mastery: 2, fights: 30, wins: 22, badge: 0,
+}
 
 const starter = [6, 6, 5, 4, 3, 2, 1]
 
 // Each runs in its own browser tab. A second argument means one tab per variant.
 const everySize = Object.keys(sizes)
-const variants = { intro: everySize, hub: everySize, driver: everySize, sparring: everySize, cameras: everySize, arcade: ['hard', 'endless'] }
+const variants = { intro: everySize, hub: everySize, driver: everySize, sparring: everySize, cameras: everySize, lab: everySize, arcade: ['hard', 'boss', 'endless'] }
 const scenarios = {
   async intro(r, size) {
     await r.size(size)
@@ -404,6 +409,20 @@ const scenarios = {
       if (size !== 'desktop') await r.click(`[data-do="branch"][data-arg="${branch}"]`)
       await r.shot(`hub-tree-${branch}-${size}`)
     }
+    await r.seed(champ)
+    await r.click('#shop')
+    await r.tab('map', 1)
+    await r.shot('hub-mastery-' + size)
+    await r.tab('sound', 2)
+    await r.shot('hub-trophies-' + size)
+    await r.tab('runs', 0)
+    await r.shot('hub-cups-' + size)
+    await r.tab('runs', 2)
+    await r.click('[data-do="tier"][data-arg="2"]')
+    await r.click('[data-do="lab"][data-arg="1"]')
+    await r.click('[data-do="badge"][data-arg="1"]')
+    assert.equal((await r.state()).badge, 1)
+    await r.shot('hub-arena-' + size)
     await r.press('Escape')
     await r.gone('#hub')
   },
@@ -630,7 +649,7 @@ const scenarios = {
       await r.wait(260)
       await r.shot('fight-assist-' + size)
       await r.page.evaluate(() => window.brawl())
-      await r.see('#banner', 'MAX AURA', 60000)
+      await r.see('#cut', 'MAX AURA', 60000)
       await r.wait(150)
       await r.shot('fight-super-' + size)
       await r.wait(1050)
@@ -655,6 +674,42 @@ const scenarios = {
     await r.click('#pause')
     await r.click('#cancel')
     await r.see('#departures')
+  },
+
+  // Dev keeps getting up, the bars keep refilling, and the board reads out every string.
+  async lab(r, size) {
+    await r.size(size)
+    await r.seed({ ...middle, crew: [7, 7, 7, 7] }, 0, false)
+    await r.click('[data-go="arena"]')
+    await r.click('[data-do="lab"][data-arg="1"]')
+    await r.click('[data-do="fight"][data-arg="lab"]')
+    await r.see('#clock', 'LAB')
+    await r.gone('#doors')
+    await r.gone('#banner')
+    assert.equal(await r.text('[data-lab="drill"]'), 'Dev: Stands')
+    await r.page.evaluate(() => window.brawl())
+    const board = () => r.page.locator('#readout dd').allTextContents()
+    await r.page.waitForFunction(() => parseInt(document.querySelectorAll('#readout dd')[1].textContent) >= 3, null, { timeout: 30000 })
+    await r.shot('lab-string-' + size)
+    const [last, , damage, style] = await board()
+    assert.ok(last && Number(damage) > 0 && style)
+    await r.see('#cut', 'MAX AURA', 30000)
+    await r.wait(150)
+    await r.shot('lab-super-' + size)
+    await r.page.evaluate(() => window.rest())
+    await r.gone('#cut')
+    await r.wait(1500)
+    await r.click('[data-lab="drill"]')
+    await r.see('[data-lab="drill"]', 'Dev: Guards')
+    await r.click('[data-lab="reset"]')
+    await r.wait(200)
+    assert.deepEqual((await board()).slice(0, 4), ['—', '—', '—', '—'])
+    await r.click('#pause')
+    await r.click('#cancel')
+    await r.see('#departures')
+    const now = await r.state()
+    assert.deepEqual([now.fights, now.wins, now.clout], [0, 0, middle.clout])
+    assert.ok(now.bestDamage > 0)
   },
 
   async finale(r) {
@@ -685,7 +740,12 @@ const scenarios = {
     await r.see('#yell')
     await r.press('m')
     await r.tab('runs', 2)
-    for (const mode of ['versus', 'hard', 'endless']) assert.equal(await r.page.locator(`[data-do="fight"][data-arg="${mode}"]`).isDisabled(), false)
+    for (const mode of ['versus', 'endless']) assert.equal(await r.page.locator(`[data-do="fight"][data-arg="${mode}"]`).isDisabled(), false)
+    // The Boss tier stays shut until Hard has been beaten once.
+    await r.click('[data-do="tier"][data-arg="2"]')
+    assert.equal(await r.page.locator('[data-do="fight"][data-arg="versus"]').isDisabled(), true)
+    await r.click('[data-do="tier"][data-arg="1"]')
+    assert.equal(await r.page.locator('[data-do="fight"][data-arg="versus"]').isDisabled(), false)
     await r.shot('arena-unlocked')
     await r.tab('map', 0)
     await r.click('[data-do="line"][data-arg="10"]')
@@ -699,15 +759,16 @@ const scenarios = {
 
   async arcade(r, mode) {
     // Walk into range after the bell, then start the string with a jab.
-    const relics = Array(7).fill(true)
-    await r.seed({ ...strong, relics }, 0, false)
+    const tier = ['', 'hard', 'boss'].indexOf(mode)
+    await r.seed({ ...champ, endless: 0 }, 0, false)
     await r.page.evaluate(() => {
       const buttons = Array.from({ length: 17 }, () => ({ pressed: false }))
       window.pad = { connected: true, buttons, axes: [1, 0] }
       navigator.getGamepads = () => [window.pad]
     })
     await r.click('[data-go="arena"]')
-    await r.click(`[data-do="fight"][data-arg="${mode}"]`)
+    if (tier > 0) await r.click(`[data-do="tier"][data-arg="${tier}"]`)
+    await r.click(`[data-do="fight"][data-arg="${tier > 0 ? 'versus' : mode}"]`)
     await r.see('#banner', mode === 'endless' ? 'CHALLENGER 1' : 'ROUND 1')
     await r.see('#banner', 'FIGHT!')
     await r.page.evaluate(() => {
@@ -724,26 +785,29 @@ const scenarios = {
     await r.see('.combo.you', '', 40000)
     await r.heard('sfx-fight-jab')
     await r.shot('fight-' + mode)
-    if (mode === 'hard') return
+    if (tier > 0) return
     // The first banner is long gone, so this is whoever came next.
     await r.see('#banner', 'CHALLENGER', 90000)
     await r.wait(400)
     await r.shot('fight-next-challenger')
+    assert.ok((await r.state()).endless >= 1)
   },
 
   async saves(r) {
-    for (const version of ['v6', 'v7']) {
+    for (const version of ['v6', 'v7', 'v2.0', 'v2.1']) {
       const raw = JSON.parse(await readFile(new URL(`./fixtures/${version}.json`, import.meta.url), 'utf8'))
       await r.store(JSON.stringify(raw))
       await r.click('#hop')
-      await r.click('#skip')
+      if (!raw.intro) await r.click('#skip')
       const now = await r.state()
-      assert.equal(now.version, 7)
-      assert.deepEqual([now.route, now.yells, now.peak, now.owned.slice(0, 10)], [raw.route, raw.yells, raw.peak, raw.owned])
+      assert.equal(now.version, 8)
+      assert.deepEqual([now.route, now.yells, now.peak, now.owned.slice(0, raw.owned.length)], [raw.route, raw.yells, raw.peak, raw.owned])
+      // A relic won before 2.2 comes with its bronze cup.
+      if (raw.relics) assert.deepEqual([now.relics, now.cups], [raw.relics, raw.relics.slice(0, 6).map(Number)])
       await r.wait(200)
       await r.shot('migrated-' + version)
     }
-    for (const junk of ['{', 'null', '[]', '42', '{"version":99}', '{"version":7}', '"' + 'x'.repeat(4000) + '"', JSON.stringify({ ...r.fresh, aura: 'lots' }), JSON.stringify({ ...r.fresh, owned: [] })]) {
+    for (const junk of ['{', 'null', '[]', '42', '{"version":99}', '{"version":7}', '{"version":8}', '"' + 'x'.repeat(4000) + '"', JSON.stringify({ ...r.fresh, aura: 'lots' }), JSON.stringify({ ...r.fresh, owned: [] })]) {
       await r.store(junk)
       assert.equal(await r.text('#hop'), 'HOP ON THE BUS')
     }
@@ -860,28 +924,34 @@ async function pace(browser, engine) {
           })
         }),
     )
-    console.log(engine, view.padEnd(10), JSON.stringify(results[view]))
+    console.log(engine, view.padEnd(16), JSON.stringify(results[view]))
   }
-  await r.seed(strong, 0, false)
-  await measure('title')
-  await r.click('#hop')
-  await measure('aisle')
-  for (const [i, view] of ['dev', 'cutaway', 'orbit', 'devsPov'].entries()) {
-    await r.press(String(i + 2))
-    await measure(view)
+  for (const size of everySize) {
+    const at = (view) => size + ' ' + view
+    await r.size(size)
+    await r.seed(strong, 0, false)
+    await measure(at('title'))
+    await r.click('#hop')
+    await measure(at('aisle'))
+    for (const [i, view] of ['dev', 'cutaway', 'orbit', 'devsPov'].entries()) {
+      await r.press(String(i + 2))
+      await measure(at(view))
+    }
+    await r.seed({ ...strong, route: 7 })
+    await r.page.evaluate(() => window.yellOnBeat())
+    await measure(at('storm'))
+    await r.press('3')
+    await measure(at('stormCut'))
+    await r.page.evaluate(() => window.rest())
+    await r.press('m')
+    await measure(at('hub'))
+    await r.tab('runs', 2)
+    await r.click('[data-do="fight"][data-arg="spar"]')
+    await r.see('#banner', 'FIGHT!')
+    await r.page.evaluate(() => window.brawl())
+    await measure(at('arena'))
+    await r.page.evaluate(() => window.rest())
   }
-  await r.seed({ ...strong, route: 7 })
-  await r.page.evaluate(() => window.yellOnBeat())
-  await measure('storm')
-  await r.page.evaluate(() => window.rest())
-  await r.press('m')
-  await measure('hub')
-  await r.tab('runs', 2)
-  await r.click('[data-do="fight"][data-arg="spar"]')
-  await r.see('#banner', 'FIGHT!')
-  await r.page.evaluate(() => window.brawl())
-  await measure('arena')
-  await r.page.evaluate(() => window.rest())
   assert.deepEqual(r.errors, [])
   await r.page.close()
   return results
@@ -904,7 +974,7 @@ try {
     { engine, name: 'boundaries', run: () => boundaries(browser) },
   ]).filter(({ name }) => !onlyScenario || name === onlyScenario || name.startsWith(onlyScenario + '-'))
   // Independent rides share the machine four at a time. The longest go first.
-  const long = ['finale', 'gauntlet', 'arcade-endless', 'lines', 'sparring-desktop']
+  const long = ['finale', 'gauntlet', 'arcade-endless', 'lines', 'sparring-desktop', 'lab-compact']
   jobs.sort((a, b) => Number(long.includes(b.name)) - Number(long.includes(a.name)))
   await Promise.all(
     Array.from({ length: 4 }, async () => {
@@ -925,7 +995,7 @@ try {
     const report = {}
     for (const [engine, browser] of Object.entries(browsers)) {
       report[engine] = await pace(browser, engine)
-      const slow = Object.entries(report[engine]).filter(([, { fps, p95Ms, maxMs }]) => fps < 60 || p95Ms > (engine === 'chromium' ? 16.8 : 20) || maxMs >= 25)
+      const slow = Object.entries(report[engine]).filter(([, { fps, p95Ms, maxMs }]) => fps < 60 || p95Ms > (engine === 'chromium' ? 16.8 : 20) || maxMs > 22)
       if (!slow.length) continue
       failed++
       console.error('FAIL', engine, 'missed frame budget in', slow.map(([view]) => view).join(', '))

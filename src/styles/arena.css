@@ -74,6 +74,7 @@
   letter-spacing: 3px;
 }
 [data-mode='endless'] .pips {
+  padding-inline: 5px;
   font-size: 1em !important;
   letter-spacing: 0;
 }

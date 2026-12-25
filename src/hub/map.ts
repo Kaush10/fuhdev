@@ -52,15 +52,19 @@ export function map(s: Ride, host: Host, redraw: () => void): Tab {
           .join('')}`,
       )
       .join('')}${press('line', routes.length, `<strong>M</strong><span>${finale.name}</span><small>Final stop</small><em>${s.relics[crown] ? '♛' : ''}</em>`, `class="route finale${finaleOpen(s) || s.relics[crown] ? '' : ' locked'}" style="--route:${finale.color}" aria-pressed="${at() === routes.length}"`)}</div>`
+  const card = () => `
+    <h4>Mastery card ${Math.min(s.mastery, laps.length)}/${laps.length}</h4>
+    <p class="note">One punch each time you finish the map and start New Game+. Every punch lasts for good.</p>
+    <ol class="punchcard">${laps.map(({ name, perk }, i) => `<li class="${hasLap(s, i) ? 'won' : i === s.mastery ? 'next' : ''}"><b>${i + 1}</b><div>${name}<small>${perk}</small></div></li>`).join('')}</ol>`
+  // Once there is a punch on it, the card goes on top.
   const passes = () => `
+    ${s.mastery ? card() : ''}
     <h4>MTD Pass</h4>
     <p class="note">Transit Clout prints when you transfer, and it never expires. Levels here follow you onto every line.</p>
     <div class="options two">${pass
       .map((p, i) => press('punch', i, `<b>${p.name}</b><small>${p.perk}</small><span class="pipsbar">${Array.from({ length: p.max }, (_, k) => `<i class="${k < s.pass[i] ? 'on' : ''}"></i>`).join('')}</span><em>${s.pass[i] >= p.max ? 'Full' : price('clout', passCost(s, i))}</em>`, s.pass[i] >= p.max || s.clout < passCost(s, i) ? 'disabled' : ''))
       .join('')}</div>
-    <h4>Mastery card ${Math.min(s.mastery, laps.length)}/${laps.length}</h4>
-    <p class="note">One punch each time you finish the map and start New Game+. Every punch lasts for good.</p>
-    <ol class="punchcard">${laps.map(({ name, perk }, i) => `<li class="${hasLap(s, i) ? 'won' : i === s.mastery ? 'next' : ''}"><b>${i + 1}</b><div>${name}<small>${perk}</small></div></li>`).join('')}</ol>`
+    ${s.mastery ? '' : card()}`
   return {
     html: () => `<div class="tools">${segment('view', ['System map', 'Passes'], view, 'Map or passes')}</div>
       ${view ? passes() : `<div class="split"><div><canvas id="atlas" width="${width}" height="${height}" aria-label="Map of Champaign–Urbana. Tap a line."></canvas>${detail()}</div>${list()}</div>`}`,
