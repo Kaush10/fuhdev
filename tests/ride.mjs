@@ -30,9 +30,23 @@ function passenger() {
     files.set(buffer, files.get(data))
     return buffer
   }
+  const speaking = new Map()
+  const stop = AudioBufferSourceNode.prototype.stop
+  AudioBufferSourceNode.prototype.stop = function (...args) {
+    speaking.delete(this)
+    return stop.apply(this, args)
+  }
   const start = AudioBufferSourceNode.prototype.start
   AudioBufferSourceNode.prototype.start = function (...args) {
-    window.cues.push({ name: files.get(this.buffer), seconds: this.buffer.duration, rate: this.playbackRate.value, loop: this.loop })
+    const name = files.get(this.buffer)
+    const voice = /^(crew|adlib)/.test(name) ? 'crew' : /^(dev|driver|friend|announcer)-/.test(name) ? 'dev' : null
+    if (voice) {
+      for (const [source, channel] of speaking)
+        if (channel === voice) console.error(name + ' overlaps ' + files.get(source.buffer))
+      speaking.set(this, voice)
+      this.addEventListener('ended', () => speaking.delete(this), { once: true })
+    }
+    window.cues.push({ name, seconds: this.buffer.duration, rate: this.playbackRate.value, loop: this.loop })
     return start.apply(this, args)
   }
   const $ = (selector) => document.querySelector(selector)
@@ -675,24 +689,31 @@ const scenarios = {
   },
 
   async arcade(r, mode) {
-    // A pad with its attack button held walks straight into a Hard Mode match and a survival run.
+    // Walk into range after the bell, then start the string with a jab.
     const relics = Array(7).fill(true)
     await r.seed({ ...strong, relics }, 0, false)
     await r.page.evaluate(() => {
       const buttons = Array.from({ length: 17 }, () => ({ pressed: false }))
       window.pad = { connected: true, buttons, axes: [1, 0] }
       navigator.getGamepads = () => [window.pad]
-      let frame = 0
-      setInterval(() => {
-        frame++
-        for (const [i, every] of [[2, 3], [3, 5], [7, 11]]) buttons[i].pressed = frame % every === 0
-      }, 60)
     })
     await r.click('[data-go="arena"]')
     await r.click(`[data-do="fight"][data-arg="${mode}"]`)
     await r.see('#banner', mode === 'endless' ? 'CHALLENGER 1' : 'ROUND 1')
-    await r.heard('sfx-fight-jab')
+    await r.see('#banner', 'FIGHT!')
+    await r.page.evaluate(() => {
+      const { buttons } = window.pad
+      let frame = 0
+      requestAnimationFrame(function attack() {
+        requestAnimationFrame(attack)
+        frame++
+        buttons[2].pressed = frame >= 30 && frame % 6 === 0
+        buttons[3].pressed = frame > 150 && frame % 30 === 15
+        buttons[7].pressed = document.querySelector('[data-act="super"]').classList.contains('ready') && frame % 7 === 0
+      })
+    })
     await r.see('.combo.you', '', 40000)
+    await r.heard('sfx-fight-jab')
     await r.shot('fight-' + mode)
     if (mode === 'hard') return
     // The first banner is long gone, so this is whoever came next.
