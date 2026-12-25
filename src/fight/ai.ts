@@ -1,11 +1,23 @@
 import { canAct, edge, fullMeter, grounded, type Fighter, type Input, type Match } from './engine'
 import type { Act } from './moves'
 
-export type Skill = { react: number; guard: number; press: number; tricks: number }
+// `yells` and `jumps` lean his mid-range choices. Everyone but the specialists leaves them alone.
+export type Skill = { react: number; guard: number; press: number; tricks: number; yells?: number; jumps?: number }
 export const skills: Record<string, Skill> = {
   spar: { react: 24, guard: 0.22, press: 0.5, tricks: 0.25 },
   finale: { react: 17, guard: 0.38, press: 0.68, tricks: 0.5 },
   hard: { react: 9, guard: 0.6, press: 0.86, tricks: 0.8 },
+  boss: { react: 8, guard: 0.5, press: 0.95, tricks: 0.95 },
+}
+// Endless brings the whole back row, and no two of them fight alike.
+export const styles: Record<number, Skill & { style: string }> = {
+  0: { style: 'All-rounder', react: 17, guard: 0.38, press: 0.68, tricks: 0.5 },
+  1: { style: 'Counter puncher', react: 12, guard: 0.62, press: 0.55, tricks: 0.7 },
+  2: { style: 'Heavy hitter', react: 20, guard: 0.3, press: 0.95, tricks: 0.6 },
+  3: { style: 'Rushdown', react: 13, guard: 0.2, press: 0.9, tricks: 0.4 },
+  4: { style: 'High flyer', react: 16, guard: 0.3, press: 0.7, tricks: 0.4, jumps: 0.24 },
+  5: { style: 'Trash talker', react: 16, guard: 0.36, press: 0.6, tricks: 0.5, yells: 0.26 },
+  6: { style: 'Turtle', react: 14, guard: 0.72, press: 0.5, tricks: 0.5, yells: 0.1 },
 }
 
 export const dice = (seed: number) => () => {
@@ -16,14 +28,16 @@ export const dice = (seed: number) => () => {
 }
 
 // Reads the same match the player sees, a few frames late, and answers with the same inputs.
-export function rival(m: Match, self: Fighter, skill: Skill, random: () => number) {
+export function rival(m: Match, self: Fighter, base: Skill, random: () => number) {
   const input: Input = { move: 0, jump: false, guard: false, act: null }
-  let wait = skill.react,
+  let wait = base.react,
     guardFor = 0,
     walkFor = 0
   const foe = m.fighters[1 - self.side]
   const act = (name: Act) => (input.act = name)
   return () => {
+    const skill = m.mode === 'endless' && self.side ? styles[self.rider] : base
+    const { yells = 0, jumps = 0 } = skill
     input.act = null
     input.jump = false
     if (m.stage !== 'fight') {
@@ -64,7 +78,7 @@ export function rival(m: Match, self: Fighter, skill: Skill, random: () => numbe
     if (self.meter >= fullMeter && gap < 4 && !foe.safe && m.phase !== 'solo' && roll < 0.5) return act('super'), input
     if (!self.tagWait && roll < skill.tricks * 0.5 && (self.side === 0 || m.phase !== 'solo')) return act('assist'), input
     if (gap > 3) {
-      if (roll < 0.3 && !self.yellWait) act('yell')
+      if (roll < 0.3 + yells && !self.yellWait) act('yell')
       else if (roll < 0.36 && m.phase === 'solo') act('taunt')
       else {
         input.move = toward
@@ -72,10 +86,10 @@ export function rival(m: Match, self: Fighter, skill: Skill, random: () => numbe
       }
     } else if (gap > 1.75) {
       if (roll < 0.14 * skill.press) act('heavy')
-      else if (roll < 0.26 && grounded(foe)) {
+      else if (roll < 0.26 + jumps && grounded(foe)) {
         input.move = toward
         input.jump = true
-      } else if (roll < 0.36 && !self.yellWait) act('yell')
+      } else if (roll < 0.36 + jumps + yells && !self.yellWait) act('yell')
       else {
         input.move = roll < 0.9 ? toward : ((-toward) as 1 | -1)
         walkFor = 10

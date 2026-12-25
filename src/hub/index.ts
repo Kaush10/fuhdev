@@ -3,6 +3,7 @@ import type { Mode } from '../fight/engine'
 import { fmt } from '../data/economy'
 import type { Ride } from '../game'
 import { portrait, type Expression } from '../render/faces'
+import { calm } from '../render/scene'
 import type { Kind } from '../trials'
 import { el, label, show } from '../ui/dom'
 import { crew } from './crew'
@@ -19,7 +20,7 @@ export type Host = {
   // Something was bought or changed: refresh the bus, save, and make the matching noise.
   changed: (noise?: 'buy' | 'upgrade' | 'unlock' | 'click') => void
   begin: (kind: Kind) => void
-  fight: (mode: Mode) => void
+  fight: (mode: Mode, tier?: number) => void
   transfer: () => void
   mastery: () => void
   // Swaps in another ride, optionally from another slot.
@@ -34,6 +35,8 @@ export type Tab = {
   // Cheap updates between renders.
   live?: (root: HTMLElement) => void
   ready?: (root: HTMLElement) => void
+  // True while something here can be bought or claimed. Lights the tab.
+  offer?: () => boolean
   act: Record<string, Act>
   // Opens on a section when asked by name.
   focus?: (section: string) => void
@@ -99,12 +102,20 @@ export function createHub(s: Ride, host: Host) {
     if (name) panel.querySelector<HTMLElement>(`[data-do="${name}"][data-arg="${arg}"]`)?.focus({ preventScroll: true })
     live()
   }
+  const wallet = { aura: s.aura, cred: s.cred, clout: s.clout }
   function live() {
-    label(el('.aura', root), fmt(s.aura))
-    label(el('.cred', root), fmt(s.cred))
-    label(el('.clout', root), fmt(s.clout))
+    for (const kind of ['aura', 'cred', 'clout'] as const) {
+      const node = el('.' + kind, root)
+      label(node, fmt(s[kind]))
+      // Money leaving, or anything but Aura arriving, kicks the counter.
+      if (s[kind] < wallet[kind] || (s[kind] > wallet[kind] && kind !== 'aura')) kick(node, 1.16)
+      wallet[kind] = s[kind]
+    }
+    for (const button of root.querySelectorAll<HTMLElement>('nav button')) button.classList.toggle('hot', !!tabs[button.dataset.tab!].offer?.())
     tabs[current].live?.(panel)
   }
+  const kick = (node: Element, scale: number) =>
+    void (!calm(s) && node.animate({ transform: [`scale(${scale})`, 'none'] }, { duration: 170, easing: 'cubic-bezier(.2,.9,.3,1.25)' }))
   function measure() {
     const share = root.offsetWidth / root.parentElement!.clientWidth
     cover = share < 1 ? share : 0
@@ -135,7 +146,11 @@ export function createHub(s: Ride, host: Host) {
       return open(button.dataset.tab)
     }
     const { do: name, arg } = button.dataset
-    if (name) tabs[current].act[name](arg!, button)
+    if (!name) return
+    tabs[current].act[name](arg!, button)
+    // The page was rebuilt under the finger, so the new key finishes the old one's bounce.
+    const again = panel.querySelector(`[data-do="${name}"][data-arg="${arg}"]`)
+    if (again && again !== button) kick(again, 0.965)
   }
   return {
     open,

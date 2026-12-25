@@ -1,11 +1,13 @@
 import type { Audio } from './audio/engine'
 import type { Clip } from './audio/clips'
+import { badges } from './data/badges'
 import { kids } from './data/crew'
 import { fmt } from './data/economy'
 import { roster } from './data/roster'
-import { fullMeter, type FightEvent, type Input, type Match, type Mode } from './fight/engine'
-import type { Act } from './fight/moves'
-import { modes, payout, startMatch } from './fight/setup'
+import { styles } from './fight/ai'
+import { fullMeter, type FightEvent, type Input, type Mode } from './fight/engine'
+import { rankOf, ranks, type Act } from './fight/moves'
+import { drills, modes, payout, record, startMatch, tiers } from './fight/setup'
 import type { Ride } from './game'
 import { arrival, createArena } from './render/mcdonalds'
 import { portrait, type Expression } from './render/faces'
@@ -16,8 +18,10 @@ import { el, label, modal, show } from './ui/dom'
 const keys: Record<string, string> = {
   KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyW: 'jump', ArrowUp: 'jump',
   KeyS: 'guard', ArrowDown: 'guard', ShiftLeft: 'guard', ShiftRight: 'guard',
-  KeyJ: 'jab', KeyK: 'heavy', KeyL: 'yell', KeyU: 'assist', Space: 'super',
+  KeyJ: 'jab', KeyK: 'heavy', KeyL: 'yell', KeyU: 'assist', Space: 'super', KeyT: 'drill', KeyR: 'reset',
 }
+// What the lab calls each thing that can land.
+const blowNames: Record<string, string> = { jab: 'Jab', cross: 'Cross', hook: 'Hook', heavy: 'Heavy', air: 'Jump kick', shot: 'Sonic Yell', tag: 'Crew Tag', super: 'MAX AURA' }
 const acts: [Act, string, string][] = [
   ['jab', 'Jab', 'J'], ['heavy', 'Heavy', 'K'], ['yell', 'Yell', 'L'], ['assist', 'Tag', 'U'], ['super', 'Super', 'Space'],
 ]
@@ -35,16 +39,21 @@ const side = (who: 'you' | 'foe') => `
     </div>
   </div>`
 
+type Fight = ReturnType<typeof startMatch>
 export type FightScreen = ReturnType<typeof createFight>
 export function createFight(stage: Stage, s: Ride, audio: Audio, leave: () => void) {
   const arena = createArena(stage, s)
   const root = el('#arena')
   root.innerHTML = `
     <div id="versus">${side('you')}<strong id="clock"></strong>${side('foe')}</div>
-    <div id="banner" hidden></div>
+    <div id="cut" hidden><b>MAX AURA</b><span></span></div>
+    <div id="banner" hidden><b></b><small></small></div>
     <div id="warning" hidden></div>
-    <div class="combo you" hidden><b></b><span>Hit combo!</span></div>
-    <div class="combo foe" hidden><b></b><span>Hit combo!</span></div>
+    ${['you', 'foe'].map((who) => `<div class="combo ${who}" hidden><b></b><span>Hit combo</span><em></em><strong></strong></div>`).join('')}
+    <div id="readout">
+      <dl>${['Last hit', 'String', 'Damage', 'Style', 'Best'].map((name) => `<div><dt>${name}</dt><dd></dd></div>`).join('')}</dl>
+      <button class="key" data-lab="drill"></button><button class="key" data-lab="reset">Reset</button>
+    </div>
     <button id="pause" class="key" aria-label="Pause">II</button>
     <button id="hurry" class="key">Skip</button>
     <div id="pad" aria-hidden="true"><i data-dir="jump">▲</i><i data-dir="left">◀</i><i data-dir="right">▶</i><i data-dir="guard">▼</i></div>
@@ -55,16 +64,25 @@ export function createFight(stage: Stage, s: Ride, audio: Audio, leave: () => vo
   const superButton = el('[data-act="super"]', root)
   const assistButton = el('[data-act="assist"]', root)
   const yellButton = el('[data-act="yell"]', root)
+  const cut = el('#cut', root)
+  const readout = [...root.querySelectorAll('#readout dd')]
   const [you, foe] = ['you', 'foe'].map((who) => {
     const box = el('.corner.' + who, root)
     return {
       face: el<HTMLCanvasElement>('canvas', box).getContext('2d')!,
       name: el('.name b', box), kid: el('.name i', box), pips: el('.pips', box), hp: el('.hp', box), ghost: el('.ghost', box), guard: el('.guard i', box),
-      aura: el('.aura i', box), bars: el('.aura b', box), combo: el('.combo.' + who, root), look: '', trail: 1,
+      aura: el('.aura i', box), bars: el('.aura b', box), combo: el('.combo.' + who, root), look: '', trail: 1, linger: 0,
     }
   })
-  let match: Match,
-    think: () => Input,
+  let match: Fight['match'],
+    brain: Fight['brain'],
+    think: Fight['think'],
+    // Badges and streak as they stood at the bell, so the card can say what is new.
+    had: boolean[] = [],
+    streak = 0,
+    lastHit = '',
+    hits = 0,
+    cutFor = 0,
     at = 0,
     debt = 0,
     slow = 0,
@@ -86,35 +104,58 @@ export function createFight(stage: Stage, s: Ride, audio: Audio, leave: () => vo
     }
     if (held.has(name)) return
     held.add(name)
+    if (name === 'drill' || name === 'reset') return tune(name)
     if (name === 'jump') hop = true
     else if (acts.some(([act]) => act === name)) pressed = name as Act
   }
   const up = (name: string) => held.delete(name)
 
-  function banner(text: string, seconds: number, tone = '') {
+  function tune(name: string) {
+    if (match.mode !== 'lab') return
+    if (name === 'drill') brain.drill = (brain.drill + 1) % drills.length
+    match.reset()
+    lastHit = ''
+    for (const bar of [you, foe]) bar.linger = 0
+    audio.play('sfx-ui-click')
+  }
+
+  function banner(text: string, seconds: number, tone = '', small = '') {
     const box = el('#banner')
-    box.textContent = text
+    label(box.children[0], text)
+    label(box.children[1], small)
     box.dataset.tone = tone
     show(box, true)
     if (!calm(s)) box.animate([{ transform: 'translate(-50%,-50%) scale(2.2)', opacity: 0 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 1 }], { duration: 140, easing: 'cubic-bezier(.2,.9,.3,1)' })
     bannerFor = seconds
   }
   let bannerFor = 0
+  // The band holds through the freeze and gets out of the way as the yell lands.
+  function announce(side: 0 | 1) {
+    const { rider } = match.fighters[side]
+    label(cut.children[1], side ? roster[rider].name + '’s full crash out' : kids[rider - 7].name + '’s mega yell')
+    cut.classList.toggle('foe', !!side)
+    show(cut, true)
+    show('#banner', false)
+    if (!calm(s)) cut.animate([{ clipPath: 'inset(0 50%)' }, { clipPath: 'inset(0 0)' }], { duration: 120, easing: 'cubic-bezier(.2,.9,.3,1)' })
+    cutFor = 1.05
+  }
   const pick = <V>(list: V[]) => list[quote++ % list.length]
   const lead = () => match.you.rider - 7
 
   function hear(e: FightEvent) {
     const mine = 'side' in e && e.side === 0
     if (e.type === 'round') {
-      if (e.phase === 'unleashed' && match.mode !== 'endless') {
-        banner(e.round > 3 ? 'OVERTIME' : 'FINAL ROUND', 1.7, 'hot')
-        audio.say('announcer-final', 5)
-      } else {
-        banner(match.mode === 'endless' ? 'CHALLENGER ' + e.round : 'ROUND ' + e.round, 1.6)
-        if (e.round === 1) audio.say('announcer-round1', 5)
-        else audio.play('sfx-crowd-roar', { gain: 0.7 })
-      }
-      if (e.phase === 'squad') audio.say('friend-mcd-1', 3, 0.4)
+      const { mode, cleared, dev } = match
+      if (mode === 'lab') banner('PRACTICE LAB', 0.7, '', 'No clock, no knockouts')
+      else if (mode === 'endless') {
+        const fresh = cleared > streak && streak > 0
+        banner('CHALLENGER ' + e.round, 1.6, fresh ? 'hot' : '', fresh ? `New best: ${cleared} cleared` : `${roster[dev.rider].name} • ${styles[dev.rider].style}`)
+      } else if (e.round >= 3) banner(e.round > 3 ? 'OVERTIME' : 'FINAL ROUND', 1.7, 'hot')
+      else banner('ROUND ' + e.round, 1.6, '', mode === 'versus' && e.round === 1 ? tiers[match.tier].name : '')
+      if (e.round === 1 && mode !== 'lab') audio.say('announcer-round1', 5)
+      else if (e.round >= 3 && mode !== 'endless') audio.say('announcer-final', 5)
+      else audio.play('sfx-crowd-roar', { gain: 0.7 })
+      if (e.phase === 'squad' && mode !== 'lab') audio.say('friend-mcd-1', 3, 0.4)
     } else if (e.type === 'fight') {
       banner('FIGHT!', 0.7, 'hot')
       audio.play('sfx-bus-horn', { gain: 0.45 })
@@ -122,6 +163,11 @@ export function createFight(stage: Stage, s: Ride, audio: Audio, leave: () => vo
       if (e.by === 'super') audio.play('sfx-fight-heavy', { gain: 0.4, rate: 1.3 })
       else audio.play(e.heavy ? 'sfx-fight-heavy' : 'sfx-fight-jab', { rate: 0.94 + (quote++ % 4) * 0.05 })
       if (mine && e.heavy && match.dev.health > 0) audio.say('dev-fight-hit', 1)
+      if (mine) lastHit = `${blowNames[e.by]} ${e.damage.toFixed(1)}`
+      if (e.combo > 1 && !calm(s)) {
+        const { children } = [you, foe][e.side].combo
+        children[0].animate({ transform: [`scale(${e.heavy ? 1.7 : 1.35})`, 'none'] }, { duration: 130, easing: 'ease-out' })
+      }
     } else if (e.type === 'block') audio.play('sfx-fight-block', { gain: 0.7 })
     else if (e.type === 'perfect' || e.type === 'parried') {
       audio.play('sfx-fight-block', { rate: 1.5 })
@@ -130,14 +176,15 @@ export function createFight(stage: Stage, s: Ride, audio: Audio, leave: () => vo
     } else if (e.type === 'break') {
       audio.play('sfx-fight-heavy', { rate: 0.7 })
       if (!mine) audio.say('adlib-cooked', 3)
-    } else if (e.type === 'swing' || e.type === 'roll' || e.type === 'jump') audio.play('sfx-fight-whoosh', { gain: e.type === 'jump' ? 0.3 : 0.55, rate: e.type === 'roll' ? 1.35 : 1 })
+    } else if (e.type === 'shrug') audio.play('sfx-fight-block', { rate: 0.6 })
+    else if (e.type === 'swing' || e.type === 'roll' || e.type === 'jump') audio.play('sfx-fight-whoosh', { gain: e.type === 'jump' ? 0.3 : 0.55, rate: e.type === 'roll' ? 1.35 : 1 })
     else if (e.type === 'taunt') audio.say('dev-fight-taunt', 2)
     else if (e.type === 'shout') {
       audio.play('sfx-shockwave', { gain: 0.6, rate: 1.25 })
       if (mine) audio.play(('crew' + lead()) as Clip, { gain: 1.1 })
       else audio.say(pick<Clip>(['dev-intro-middleschool', 'dev-intro-middleschool-2']), 2)
     } else if (e.type === 'super') {
-      banner('MAX AURA', 0.9, 'aura')
+      announce(e.side)
       audio.say('announcer-super', 4)
       audio.play('sfx-fight-super')
       if (mine) audio.play(('crew-mega-' + lead()) as Clip, { delay: 0.75, gain: 1.2 })
@@ -147,7 +194,7 @@ export function createFight(stage: Stage, s: Ride, audio: Audio, leave: () => vo
     } else if (e.type === 'clash') audio.play('sfx-shockwave')
     else if (e.type === 'land') audio.play('sfx-fight-block', { gain: 0.16, rate: 0.6 })
     else if (e.type === 'ko') {
-      banner(e.time ? 'TIME!' : 'K.O.!', 1.7, 'hot')
+      banner(e.time ? 'TIME!' : 'K.O.!', 1.7, 'hot', e.clean && e.side ? 'Perfect round' : '')
       audio.play('sfx-fight-ko')
       if (!e.time) audio.say('announcer-ko', 6)
       if (e.side && match.phase === 'unleashed') audio.say('dev-fight-ko', 6, 0.9)
@@ -157,7 +204,12 @@ export function createFight(stage: Stage, s: Ride, audio: Audio, leave: () => vo
       audio.play('sfx-crashout-boom')
       audio.play('sfx-thunder', { gain: 0.8, delay: 0.3 })
       audio.say('announcer-final', 5, 0.5)
-    } else if (e.type === 'next') audio.play('sfx-doors', { gain: 0.6 })
+    } else if (e.type === 'next') {
+      // A streak counts the moment it happens, whatever the tab does next.
+      record(s, match)
+      save(s)
+      audio.play('sfx-doors', { gain: 0.6 })
+    }
     else if (e.type === 'over') finish()
   }
 
@@ -171,38 +223,57 @@ export function createFight(stage: Stage, s: Ride, audio: Audio, leave: () => vo
     else audio.say('friend-laugh-1', 2, 0.8)
     const endless = match.mode === 'endless'
     const stats: [string, string][] = [
-      [endless ? 'Challengers cleared' : 'Rounds', endless ? String(match.cleared) : match.wins.join(' – ')],
+      endless ? ['Streak', `${match.cleared} • best ${s.endless}`] : ['Rounds', match.wins.join(' – ')],
+      ['Style', match.rank ? ranks[match.rank - 1] : '—'],
       ['Best combo', match.best + ' hits'],
+      ['Top damage', String(Math.round(match.damage))],
       ['Perfect Guards', String(match.perfects)],
       ['MAX AURA SUPERS', String(match.supers)],
       ['Street Cred', '+' + cred],
       ['Aura', '+' + fmt(aura)],
     ]
+    const news = badges.filter(({ earned }, i) => !had[i] && earned(s)).map(({ name }) => 'Badge: ' + name)
+    if (endless && match.cleared > streak) news.unshift('New best streak')
+    if (match.won && match.tier === 1 && s.hardWins === 1) news.unshift('Crashed-Out Boss is open')
     const box = el('#result')
     box.innerHTML = `
       <h2>${match.won ? 'Front Crew wins' : endless ? 'Closing time' : 'Dev wins this one'}</h2>
-      ${first ? '<p class="crown"><b>Golden Fry Crown</b>Double Aura forever. Versus, Hard and Endless are open, and New Game+ is on the map.</p>' : ''}
+      ${first ? '<p class="crown"><b>Golden Fry Crown</b>Double Aura forever. The rematch and Endless Survival are open, and New Game+ is on the map.</p>' : ''}
+      ${news.length ? `<p class="news">${news.map((text) => `<b>${text}</b>`).join('')}</p>` : ''}
       <dl>${stats.map(([name, value]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join('')}</dl>
       <div class="choices"><button class="cap" data-end="again">${match.won ? 'Run it back' : 'Rematch'}</button><button class="key" data-end="leave">Back on the bus</button></div>`
     window.setTimeout(() => show(box, true), 1500)
   }
   root.addEventListener('click', (e) => {
-    const choice = (e.target as Element).closest<HTMLElement>('[data-end]')?.dataset.end
-    if (choice === 'again') begin(match.mode, true)
-    else if (choice === 'leave') leave()
+    const button = (e.target as Element).closest<HTMLElement>('[data-end], [data-lab]')
+    if (!button) return
+    const { end, lab } = button.dataset
+    if (end === 'again') begin(match.mode, match.tier, true)
+    else if (end === 'leave') leave()
+    else {
+      tune(lab!)
+      // Space is the super, so the key must not stay on the button.
+      button.blur()
+    }
   })
 
-  function begin(mode: Mode, again = false) {
-    ;({ match, think } = startMatch(s, mode))
+  function begin(mode: Mode, tier = 0, again = false) {
+    ;({ match, brain, think } = startMatch(s, mode, tier))
+    had = badges.map(({ earned }) => earned(s))
+    streak = s.endless
+    lastHit = ''
     at = mode === 'finale' && !again ? 0 : arrival
-    debt = slow = bannerFor = 0
+    debt = slow = bannerFor = cutFor = 0
     done = paused = false
     release()
     show('#result', false)
     show('#banner', false)
-    for (const bar of [you, foe]) bar.trail = 1
-    label(you.name, 'Front Crew')
-    label(foe.name, 'Dev & the Squad')
+    show(cut, false)
+    for (const bar of [you, foe]) {
+      bar.trail = 1
+      bar.linger = 0
+    }
+    label(you.name, badges[s.badge].name)
     root.dataset.mode = mode
     arena.enter()
     void audio.music('fight')
@@ -212,11 +283,12 @@ export function createFight(stage: Stage, s: Ride, audio: Audio, leave: () => vo
       audio.say('adlib-mcd', 3, 0.5)
       audio.say('dev-mcd-intro', 4, 2.9)
     }
-    hud()
+    hud(0)
   }
 
   const wound: Record<string, Expression> = { hurt: 'hurt', launched: 'hurt', down: 'dizzy', ko: 'dizzy', broken: 'dizzy', win: 'howl' }
-  function hud() {
+  function hud(dt: number) {
+    const { mode, phase, cleared } = match
     root.classList.toggle('arriving', at < arrival)
     ;[you, foe].forEach((bar, i) => {
       const f = match.fighters[i]
@@ -231,19 +303,37 @@ export function createFight(stage: Stage, s: Ride, audio: Audio, leave: () => vo
       bar.aura.style.transform = `scaleX(${f.meter / fullMeter})`
       const bars = Math.floor(f.meter / 100)
       label(bar.bars, bars === 3 ? 'MAX' : String(bars))
-      label(bar.pips, match.mode === 'endless' ? '' : '●'.repeat(match.wins[i]) + '○'.repeat(2 - match.wins[i]))
-      if (i && match.mode === 'endless') label(bar.name, roster[f.rider].name)
-      if (!i) label(bar.kid, kids[f.rider - 7].name)
-      const look = f.rider + (wound[f.pose] ?? (i && match.phase === 'unleashed' ? 'rage' : f.move ? 'shout' : life < 0.3 ? 'cringe' : 'battle'))
+      if (mode === 'endless') label(bar.pips, i ? (cleared > streak ? 'New best!' : `Best ${streak}`) : `Streak ${cleared}`)
+      else label(bar.pips, mode === 'lab' ? '' : '●'.repeat(match.wins[i]) + '○'.repeat(2 - match.wins[i]))
+      if (i) label(bar.name, mode === 'endless' ? roster[f.rider].name : phase === 'unleashed' ? 'Crashed-Out Dev' : 'Dev & the Squad')
+      label(bar.kid, i ? (mode === 'endless' ? styles[f.rider].style : mode === 'versus' ? tiers[match.tier].name : '') : kids[f.rider - 7].name)
+      const look = f.rider + (wound[f.pose] ?? (i && phase === 'unleashed' ? 'rage' : f.move ? 'shout' : life < 0.3 ? 'cringe' : 'battle'))
       if (look !== bar.look) {
         bar.look = look
         bar.face.clearRect(0, 0, 32, 32)
         bar.face.drawImage(portrait(f.rider, look.replace(/^\d+/, '') as Expression).canvas, 0, 0)
       }
-      show(bar.combo, f.combo > 1)
-      if (f.combo > 1) label(el('b', bar.combo), String(f.combo))
+      // The total stays up for a beat after the last hit.
+      if (f.combo > 1) {
+        const rank = rankOf(f.flair)
+        const [count, , dealt, style] = bar.combo.children
+        bar.linger = 0.8
+        label(count, String(f.combo))
+        label(dealt, Math.round(f.dealt) + ' damage')
+        label(style, rank ? ranks[rank - 1] : '')
+        bar.combo.dataset.rank = String(rank)
+      } else bar.linger -= dt
+      show(bar.combo, bar.linger > 0)
     })
-    const { dev, phase } = match
+    if (mode === 'lab') {
+      const { flair, dealt } = match.you
+      const rank = rankOf(flair)
+      if (match.you.combo) hits = match.you.combo
+      const values = lastHit ? [lastHit, hits + (hits === 1 ? ' hit' : ' hits'), dealt.toFixed(1), rank ? ranks[rank - 1] : '—'] : ['—', '—', '—', '—']
+      ;[...values, `${match.best} / ${Math.round(match.damage)}`].forEach((text, i) => label(readout[i], text))
+      label('[data-lab="drill"]', 'Dev: ' + drills[brain.drill])
+    }
+    const { dev } = match
     const winding = dev.move && dev.t < dev.move.startup ? dev.move.name : null
     const partner = match.partners[1]
     const tell = partner.live && partner.rider === 2 && partner.t < 18 ? 'GINGER SLAM!'
@@ -252,7 +342,7 @@ export function createFight(stage: Stage, s: Ride, audio: Audio, leave: () => vo
       : ''
     show(warning, !!tell)
     label(warning, tell)
-    label('#clock', String(Math.ceil(match.clock / 60)))
+    label('#clock', mode === 'lab' ? 'LAB' : String(Math.ceil(match.clock / 60)))
     superButton.classList.toggle('ready', match.you.meter >= fullMeter)
     assistButton.classList.toggle('wait', match.you.tagWait > 0)
     yellButton.classList.toggle('wait', match.you.yellWait > 0)
@@ -330,12 +420,16 @@ export function createFight(stage: Stage, s: Ride, audio: Audio, leave: () => vo
     modal({
       title: name,
       value: 'Paused',
-      body: 'Pad up to jump, down to guard, down and sideways to roll. Guard just before impact for a Perfect Guard. A/D move, W jump, S guard. J jab, K heavy, L yell, U tag, Space super.',
+      body: 'Pad up to jump, down to guard, down and sideways to roll. Guard just before impact for a Perfect Guard. A/D move, W jump, S guard. J jab, K heavy, L yell, U tag, Space super.' + (match.mode === 'lab' ? ' T changes what Dev does, R resets.' : ''),
       confirm: 'Keep fighting',
       accept: () => (paused = false),
       dismiss: () => (paused = false),
       decline: 'Walk away',
-      cancel: leave,
+      cancel() {
+        record(s, match)
+        save(s)
+        leave()
+      },
       color: '#ffc72c',
     })
   }
@@ -382,8 +476,10 @@ export function createFight(stage: Stage, s: Ride, audio: Audio, leave: () => vo
         }
         bannerFor -= dt
         if (bannerFor <= 0) show('#banner', false)
+        cutFor -= dt
+        if (cutFor <= 0) show(cut, false)
       }
-      hud()
+      hud(dt)
       arena.frame(dt, match, at)
     },
   }

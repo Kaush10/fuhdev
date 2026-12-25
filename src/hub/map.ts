@@ -1,5 +1,6 @@
 import { bosses } from '../data/challenges'
 import { acts, finale, fmt, pass, routes, type Weather } from '../data/economy'
+import { hasLap, laps } from '../data/mastery'
 import { cloutFor, fareMet, finaleOpen, lastLine, passCost, punch, ready, crown, type Ride } from '../game'
 import { el, label, modal } from '../ui/dom'
 import { height, nearest, paintMap, width } from './atlas'
@@ -52,12 +53,16 @@ export function map(s: Ride, host: Host, redraw: () => void): Tab {
       )
       .join('')}${press('line', routes.length, `<strong>M</strong><span>${finale.name}</span><small>Final stop</small><em>${s.relics[crown] ? '♛' : ''}</em>`, `class="route finale${finaleOpen(s) || s.relics[crown] ? '' : ' locked'}" style="--route:${finale.color}" aria-pressed="${at() === routes.length}"`)}</div>`
   const passes = () => `
+    <h4>MTD Pass</h4>
     <p class="note">Transit Clout prints when you transfer, and it never expires. Levels here follow you onto every line.</p>
     <div class="options two">${pass
       .map((p, i) => press('punch', i, `<b>${p.name}</b><small>${p.perk}</small><span class="pipsbar">${Array.from({ length: p.max }, (_, k) => `<i class="${k < s.pass[i] ? 'on' : ''}"></i>`).join('')}</span><em>${s.pass[i] >= p.max ? 'Full' : price('clout', passCost(s, i))}</em>`, s.pass[i] >= p.max || s.clout < passCost(s, i) ? 'disabled' : ''))
-      .join('')}</div>`
+      .join('')}</div>
+    <h4>Mastery card ${Math.min(s.mastery, laps.length)}/${laps.length}</h4>
+    <p class="note">One punch each time you finish the map and start New Game+. Every punch lasts for good.</p>
+    <ol class="punchcard">${laps.map(({ name, perk }, i) => `<li class="${hasLap(s, i) ? 'won' : i === s.mastery ? 'next' : ''}"><b>${i + 1}</b><div>${name}<small>${perk}</small></div></li>`).join('')}</ol>`
   return {
-    html: () => `<div class="tools">${segment('view', ['System map', 'MTD Pass'], view, 'Map or pass')}</div>
+    html: () => `<div class="tools">${segment('view', ['System map', 'Passes'], view, 'Map or passes')}</div>
       ${view ? passes() : `<div class="split"><div><canvas id="atlas" width="${width}" height="${height}" aria-label="Map of Champaign–Urbana. Tap a line."></canvas>${detail()}</div>${list()}</div>`}`,
     ready(root) {
       const atlas = root.querySelector<HTMLCanvasElement>('#atlas')
@@ -82,6 +87,7 @@ export function map(s: Ride, host: Host, redraw: () => void): Tab {
       const go = root.querySelector<HTMLButtonElement>('[data-do="transfer"]')
       if (go && go.disabled === ready(s)) redraw()
     },
+    offer: () => ready(s) || (finaleOpen(s) && !s.relics[crown]) || pass.some((p, i) => s.pass[i] < p.max && s.clout >= passCost(s, i)),
     focus: () => {
       view = 0
       chosen = -1
@@ -114,10 +120,11 @@ export function map(s: Ride, host: Host, redraw: () => void): Tab {
         })
       },
       mastery() {
+        const punched = laps[s.mastery]
         modal({
           title: 'New Game+',
           value: 'Mastery ' + (s.mastery + 1),
-          body: 'Back to the 22 with everything you have learned. Double Aura, tougher bosses, a meaner Dev.',
+          body: `Back to the 22 with everything you have learned. Double Aura, tougher bosses, a meaner Dev.${punched ? ` Your card gets a punch: ${punched.name}. ${punched.perk}.` : ''}`,
           confirm: 'Start over, louder',
           accept: () => {
             chosen = -1

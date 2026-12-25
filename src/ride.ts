@@ -2,6 +2,7 @@ import type { Audio } from './audio/engine'
 import { jukebox, type Clip } from './audio/clips'
 import { counterplay, clapback, huddle, parry, tactics, type Action } from './counterplay'
 import { achievements, settle } from './data/achievements'
+import { cupNames } from './data/badges'
 import { bosses, challenges, tally } from './data/challenges'
 import { fmt, routes } from './data/economy'
 import { bonus, events, goldenEvents, hushSeconds, playToy, strikes, warn, type Toy } from './driver'
@@ -295,7 +296,7 @@ export function createRide(stage: Stage, s: Ride, audio: Audio, host: Host) {
       })
     } else {
       const { relic, perk } = challenges[kind.challenge]
-      modal({ title: 'Challenge cleared', value: relic, body: earned + (paid.first ? 'Relic yours for good: ' + perk + '.' : 'Relic already on the shelf.'), confirm: 'Keep riding' })
+      modal({ title: 'Challenge cleared • ' + cupNames[stars], value: relic, body: earned + (paid.first ? 'Relic yours for good: ' + perk + '.' : 'Relic already on the shelf.'), confirm: 'Keep riding' })
     }
     hud()
   }

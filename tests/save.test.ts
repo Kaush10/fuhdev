@@ -12,7 +12,7 @@ describe('older rides', () => {
     const { state, valid } = load(fixture('v7.json'), old.saved)
     expect(valid).toBe(true)
     expect(state).toMatchObject({
-      version: 7,
+      version: 8,
       route: 3,
       aura: old.aura,
       total: old.total,
@@ -50,11 +50,20 @@ describe('older rides', () => {
     for (const old of [v1, { ...v1, version: 1 }, v2, v3, v4, v6, json('v7.json')]) {
       const { state, valid } = load(JSON.stringify(old), 0)
       expect(valid).toBe(true)
-      expect(state).toMatchObject({ yells: old.yells, total: old.total, version: 7 })
+      expect(state).toMatchObject({ yells: old.yells, total: old.total, version: 8 })
       expect(parse(JSON.stringify(state))).toEqual(state)
     }
   })
-  it('round-trips a 2.0 ride and pays at most eight hours offline', () => {
+  it.each(['v2.0.json', 'v2.1.json'])('carries every field of a real %s ride across untouched', (name) => {
+    const old = json(name)
+    const { state, valid } = load(fixture(name), old.saved)
+    expect(valid).toBe(true)
+    expect(state).toEqual({
+      ...old, version: 8, cups: [1, 1, 1, 0, 0, 0], bestDamage: 0, bestRank: 0, clean: 0, bossWins: 0, badge: 0,
+    })
+    expect(parse(JSON.stringify(state))).toEqual(state)
+  })
+  it('round-trips a 2.2 ride and pays at most eight hours offline', () => {
     const s = fresh()
     s.owned[1] = 5
     const { state, seconds, offline } = load(JSON.stringify(s), s.saved + 20 * 3600e3)
@@ -74,6 +83,10 @@ describe('older rides', () => {
     JSON.stringify({ ...fresh(), loadout: [5, -1, -1, -1] }),
     JSON.stringify({ ...fresh(), resolution: 99 }),
     JSON.stringify({ ...fresh(), version: 99 }),
+    JSON.stringify({ ...fresh(), badge: 99 }),
+    JSON.stringify({ ...fresh(), cups: [4, 0, 0, 0, 0, 0] }),
+    '{"version":7}',
+    JSON.stringify({ ...json('v2.1.json'), relics: 3 }),
     JSON.stringify({ ...fresh(), extra: 1 }),
   ])('starts fresh instead of crashing on %.40s', (raw) => {
     const { state, valid } = load(raw, Date.now())

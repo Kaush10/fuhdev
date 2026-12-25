@@ -105,9 +105,29 @@
   height: 22px;
   shape-rendering: crispEdges;
 }
+#hub nav button:hover {
+  background: color-mix(in srgb, var(--route) 48%, var(--ink));
+}
+#hub nav button:active {
+  transform: translateY(3px);
+}
 #hub nav [aria-selected='true'] {
-  background: var(--paper);
+  background: var(--paper) !important;
   color: var(--ink);
+}
+/* A lamp on any tab with something you could buy or claim right now. */
+#hub nav button {
+  position: relative;
+}
+#hub nav .hot::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  width: 9px;
+  height: 9px;
+  background: var(--stop);
+  box-shadow: 0 0 0 2px var(--case);
 }
 #panel {
   padding: 16px 20px 30px;
@@ -124,9 +144,22 @@
   color: var(--faded);
   font-size: 0.72em;
 }
+/* Section heads carry a rule to the edge of the sheet, so a long page scans in blocks. */
 #panel h4 {
-  margin: 20px 0 8px;
-  font: 400 24px/1 var(--led);
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin: 24px 0 9px;
+  font: 400 26px/1 var(--led);
+}
+#panel h4::after {
+  content: '';
+  flex: 1;
+  height: 3px;
+  background: var(--crease);
+}
+#panel > h4:first-child {
+  margin-top: 0;
 }
 #panel .note {
   margin: 0 0 13px;
@@ -168,6 +201,9 @@
 .seg button:hover {
   background: var(--crease);
 }
+.seg button:active {
+  background: var(--route);
+}
 .seg [aria-pressed='true'] {
   background: var(--ink) !important;
   color: #fff;
@@ -192,6 +228,17 @@
   font-size: 19px;
   font-weight: 700;
   line-height: 1.05;
+}
+/* What the bus earns leads the shop. */
+[data-tab='shop'] .facts div:nth-child(-n + 2) {
+  background: var(--ink);
+}
+[data-tab='shop'] .facts div:nth-child(-n + 2) dt {
+  color: #b9c2ee;
+}
+[data-tab='shop'] .facts div:nth-child(-n + 2) dd {
+  color: var(--lamp);
+  font: 400 30px/0.9 var(--led);
 }
 .buy {
   display: inline-flex;
@@ -262,6 +309,11 @@
 }
 .options button:hover:enabled {
   background: color-mix(in srgb, var(--route) 48%, #f0e2c2);
+}
+/* Everything that takes a finger gives under it. */
+:is(.options, .faces, .tree, .lines, .coupons) button:active:enabled {
+  transform: translateY(2px);
+  filter: brightness(0.93);
 }
 .options b:not(.price) {
   grid-column: 1;
@@ -849,6 +901,56 @@
   font: 400 18px/1 var(--led);
 }
 
+/* One hole per finished campaign. */
+.punchcard {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  padding: 2px;
+  background: var(--ink);
+}
+.punchcard li {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 11px 10px;
+  background: var(--crease);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.05;
+}
+.punchcard small {
+  display: block;
+  margin-top: 2px;
+  color: var(--faded);
+  font-size: 15px;
+  font-weight: 600;
+}
+.punchcard b {
+  display: grid;
+  place-content: center;
+  height: 40px;
+  padding-bottom: 3px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 3px var(--faded);
+  color: var(--faded);
+  font: 400 26px/1 var(--led);
+}
+.punchcard .next b {
+  background: var(--stop);
+  box-shadow: inset 0 0 0 3px var(--ink);
+  color: var(--ink);
+}
+.punchcard .won {
+  background: #a8e6b8;
+}
+.punchcard .won b {
+  background: var(--ink);
+  box-shadow: none;
+  color: #a8e6b8;
+}
+
 /* Runs */
 .tickets {
   display: grid;
@@ -898,6 +1000,58 @@
   padding: 1px 8px 3px;
   background: var(--paper);
   font-weight: 700;
+}
+.cup {
+  --cup: var(--faded);
+}
+.cup.c1 {
+  --cup: #a85a20;
+}
+.cup.c2 {
+  --cup: #6b7796;
+}
+.cup.c3 {
+  --cup: #b97a00;
+}
+.cup svg {
+  fill: var(--cup);
+  shape-rendering: crispEdges;
+}
+.ticket .cup {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.ticket .cup svg {
+  width: 14px;
+  height: 14px;
+}
+.ticket .seg {
+  flex: none;
+  align-self: stretch;
+}
+.ticket .seg button {
+  min-height: 38px;
+  font-size: 17px;
+}
+.two-up {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+}
+.streak {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-weight: 700;
+}
+.streak b {
+  color: #b3261c;
+  font: 400 68px/0.62 var(--led);
+}
+.badges {
+  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+}
+.badges button {
+  min-height: 62px;
 }
 .relic {
   display: grid;
@@ -1009,6 +1163,23 @@
   padding: 2px 6px 6px;
   background: var(--crease);
   font: 400 27px/1 var(--led);
+}
+.trophies .cup {
+  display: grid;
+  place-content: center;
+  height: 40px;
+  padding: 0;
+}
+.trophies .cup svg {
+  width: 26px;
+  height: 26px;
+}
+.trophies .won .cup {
+  background: color-mix(in srgb, var(--cup) 26%, #fffdf4);
+}
+.trophies small {
+  font-size: 14px;
+  font-weight: 600;
 }
 .trophies .won {
   border: 2px solid var(--ink);
@@ -1137,9 +1308,6 @@
 }
 
 /* Settings */
-#panel[data-tab='setup'] > h4:first-child {
-  margin-top: 0;
-}
 .mixer {
   display: grid;
   grid-template-columns: 150px 1fr 38px;
@@ -1307,8 +1475,16 @@ input[type='range']::-webkit-slider-thumb {
   }
   .two,
   .coupons,
+  .punchcard,
   .seven ~ .card .three {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .badges {
+    grid-template-columns: 1fr 1fr;
+  }
+  #hub nav .hot::after {
+    top: 4px;
+    right: calc(50% - 20px);
   }
   .facts {
     grid-template-columns: 1fr 1fr;

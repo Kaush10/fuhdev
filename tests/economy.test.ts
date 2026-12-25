@@ -136,6 +136,15 @@ describe('three currencies', () => {
     expect(s).toMatchObject({ route: 0, mastery: 1 })
     expect(rates(s).click).toBe(4)
   })
+  it('carries upgrades and gear over only once the Mastery card says so', () => {
+    const after = (mastery: number) => {
+      const s = { ...fresh(), mastery, earned: routes[0].fare, beaten: true }
+      s.boosts.fill(true)
+      expect(transfer(s)).toBe(true)
+      return [s.boosts.filter(Boolean).length, s.owned[0], s.owned[4]]
+    }
+    expect([0, 1, 2, 3, 4].map(after)).toEqual([[0, 0, 0], [0, 0, 0], [2, 0, 0], [2, 0, 0], [2, 4, 0]])
+  })
 })
 
 describe('timers', () => {

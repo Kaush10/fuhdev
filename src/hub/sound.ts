@@ -1,8 +1,10 @@
 import { channels, clips, jukebox, names, type Clip } from '../audio/clips'
 import { achievements, hypeCount } from '../data/achievements'
+import { cupNames } from '../data/badges'
 import { bosses, challenges } from '../data/challenges'
 import { fmt, routes } from '../data/economy'
-import { hypePercent, stampCount, type Ride } from '../game'
+import { ranks } from '../fight/moves'
+import { crown, hypePercent, stampCount, type Ride } from '../game'
 import { stations } from '../route'
 import { stars } from './map'
 import { icon } from './icons'
@@ -41,8 +43,10 @@ export function sound(s: Ride, host: Host, redraw: () => void): Tab {
   const shelf = () => {
     const count = stampCount(s)
     return `
-      <h4>Relics & boss trophies</h4>
-      <div class="trophies">${challenges.map((c, i) => `<span class="${s.relics[i] ? 'won' : ''}"><b>${s.relics[i] ? '♛' : '?'}</b>${s.relics[i] ? c.relic : c.name}</span>`).join('')}<span class="${s.relics[6] ? 'won gold' : ''}"><b>${s.relics[6] ? '♛' : '?'}</b>${s.relics[6] ? 'Golden Fry Crown' : 'The final stop'}</span>${bosses.map((b, i) => `<span class="${s.stars[i] ? 'won' : ''}" style="--route:${routes[i].color}"><b>${routes[i].line.split(' ')[0]}</b>${b.name}<small class="stars">${stars(s.stars[i])}</small></span>`).join('')}</div>
+      <h4>Challenge cups ${s.cups.filter((n) => n === 3).length}/${challenges.length} gold</h4>
+      <div class="trophies">${challenges.map((c, i) => `<span class="${s.cups[i] ? 'won' : ''}"><b class="cup c${s.cups[i]}">${icon('cup')}</b>${s.cups[i] ? c.relic : c.name}<small>${cupNames[s.cups[i]]}</small></span>`).join('')}<span class="${s.relics[crown] ? 'won gold' : ''}"><b>${s.relics[crown] ? '♛' : '?'}</b>${s.relics[crown] ? 'Golden Fry Crown' : 'The final stop'}<small>${s.relics[crown] ? 'Champion' : 'Not yet'}</small></span></div>
+      <h4>Boss trophies</h4>
+      <div class="trophies">${bosses.map((b, i) => `<span class="${s.stars[i] ? 'won' : ''}" style="--route:${routes[i].color}"><b>${routes[i].line.split(' ')[0]}</b>${b.name}<small class="stars">${stars(s.stars[i])}</small></span>`).join('')}</div>
       <h4>Stop stamps ${count}/${stations.length} • +${count}% Aura</h4>
       <ol class="stamps">${stations.map((stop, i) => `<li class="${s.stamps & (1 << i) ? 'printed' : ''}"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="${stop.path}"/></svg>${stop.name}</li>`).join('')}</ol>
       <h4>Honors ${hypeCount(s)}/${achievements.length} • +${hypePercent(s)}% Aura</h4>
@@ -54,7 +58,8 @@ export function sound(s: Ride, host: Host, redraw: () => void): Tab {
       ['Lifetime Aura', fmt(s.total)], ['Peak volume', s.peak + ' dB'], ['Yells', fmt(s.yells)], ['Megas', fmt(s.megas)],
       ['Timed echoes', fmt(s.echoes)], ['Best chain', s.bestEcho ? s.bestEcho + '×' : '—'], ['Best on-beat streak', fmt(s.bestGroove)], ['Crash outs', fmt(s.crashes)],
       ['Clapbacks parried', fmt(s.parries)], ['Acted casual', fmt(s.sneaks)], ['Silent Rides', fmt(s.kicks)], ['Golden events', fmt(s.gold)],
-      ['Fights won', `${s.wins} of ${s.fights}`], ['Best combo', s.bestCombo + ' hits'], ['Perfect Guards', fmt(s.guards)], ['Endless best', fmt(s.endless)],
+      ['Fights won', `${s.wins} of ${s.fights}`], ['Best combo', s.bestCombo + ' hits'], ['Top string', s.bestDamage + ' damage'], ['Top style', s.bestRank ? ranks[s.bestRank - 1] : '—'],
+      ['Perfect Guards', fmt(s.guards)], ['Perfect rounds', fmt(s.clean)], ['Endless streak', fmt(s.endless)], ['Boss tier won', fmt(s.bossWins)],
     ]
     return `
       <h4>Where the Aura came from</h4>

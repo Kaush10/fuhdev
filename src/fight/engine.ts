@@ -1,5 +1,5 @@
 import { cone, sub } from '../data/crew'
-import { crewKit, devKit, squad, squadOrder, tags, type Act, type Helper, type Kit, type Move } from './moves'
+import { crewKit, devKit, rankOf, squad, squadOrder, tags, type Act, type Helper, type Kit, type Move } from './moves'
 
 export const ticks = 60
 export const edge = 6.4
@@ -9,7 +9,9 @@ export const fullMeter = 300
 export const opening = 215
 const gravity = 0.0125,
   walk = 0.062,
-  reach = 0.4
+  reach = 0.4,
+  // Hitstop at or past this is a heavy blow.
+  big = 9
 
 export type Input = { move: -1 | 0 | 1; jump: boolean; guard: boolean; act: Act | null }
 type Pose =
@@ -27,9 +29,16 @@ export type Loadout = {
   perfect: number
   // The prop each kid carries, by kid.
   props: number[]
+  // Meter at the bell, ticks between tags, and what a super is worth.
+  start: number
+  rest: number
+  finish: number
 }
-export type Mode = 'finale' | 'spar' | 'versus' | 'hard' | 'endless'
+export type Mode = 'finale' | 'spar' | 'lab' | 'versus' | 'endless'
 type Phase = 'solo' | 'squad' | 'unleashed'
+// How far along Dev already is when round one starts.
+const openers: Phase[] = ['solo', 'squad', 'unleashed']
+export const boss = 2
 
 const fighter = (side: 0 | 1, rider: number, kit: Kit, max: number) => ({
   side,
@@ -57,8 +66,13 @@ const fighter = (side: 0 | 1, rider: number, kit: Kit, max: number) => ({
   guarded: 0,
   yellWait: 0,
   tagWait: 0,
+  // The string in progress: hits, damage, and how much of it was new.
   combo: 0,
   comboHold: 0,
+  dealt: 0,
+  flair: 0,
+  used: '',
+  armor: false,
   tag: 0,
 })
 export type Fighter = ReturnType<typeof fighter>
@@ -67,12 +81,13 @@ type Partner = { live: boolean; side: 0 | 1; rider: number; prop: number; x: num
 
 export type FightEvent =
   | { type: 'hit'; side: 0 | 1; x: number; y: number; heavy: boolean; damage: number; combo: number; by: string }
-  | { type: 'block' | 'perfect' | 'break' | 'parried'; side: 0 | 1; x: number; y: number }
+  | { type: 'block' | 'perfect' | 'break' | 'parried' | 'shrug'; side: 0 | 1; x: number; y: number }
   | { type: 'swing' | 'land' | 'jump' | 'roll' | 'taunt' | 'shout' | 'super' | 'clash'; side: 0 | 1 }
   | { type: 'tag'; side: 0 | 1; rider: number; line: string }
   | { type: 'round'; round: number; phase: Phase }
   | { type: 'fight' }
-  | { type: 'ko'; side: 0 | 1; time: boolean }
+  // `clean` is a round won without a scratch.
+  | { type: 'ko'; side: 0 | 1; time: boolean; clean: boolean }
   | { type: 'unleash' }
   | { type: 'next'; rider: number }
   | { type: 'over'; won: boolean }
@@ -84,7 +99,7 @@ const helpless = (f: Fighter) =>
 export const grounded = (f: Fighter) => f.y <= 0
 export const canAct = (f: Fighter) => !busy(f) && !helpless(f) && !(f.pose === 'guard' && f.stun) && f.pose !== 'win'
 
-export function createMatch(mode: Mode, crew: Loadout, foeHealth: number, foePower: number) {
+export function createMatch(mode: Mode, crew: Loadout, foeHealth: number, foePower: number, tier = 0) {
   const you = fighter(0, 7 + crew.lead, crewKit, crew.health)
   const dev = fighter(1, 0, devKit, foeHealth)
   const fighters = [you, dev] as const
@@ -96,6 +111,7 @@ export function createMatch(mode: Mode, crew: Loadout, foeHealth: number, foePow
   const wins = [0, 0]
   const m = {
     mode,
+    tier,
     crew,
     you,
     dev,
@@ -113,18 +129,23 @@ export function createMatch(mode: Mode, crew: Loadout, foeHealth: number, foePow
     // Endless counts opponents. Every other mode leaves it at zero.
     cleared: 0,
     foePower,
+    // Personal bests from this match.
     best: 0,
+    damage: 0,
+    rank: 0,
+    clean: 0,
     perfects: 0,
     supers: 0,
     won: false,
     step,
+    reset,
   }
 
   function reset() {
     for (const f of fighters) {
       Object.assign(f, {
         x: f.side ? 1.9 : -1.9, y: 0, vx: 0, vy: 0, face: f.side ? -1 : 1, guard: 100, pose: 'idle', t: 0, move: null, landed: false,
-        stun: 0, safe: 0, slow: 0, want: null, wantFor: 0, jumpFor: 0, combo: 0, comboHold: 0, yellWait: 0, tagWait: 90,
+        stun: 0, safe: 0, slow: 0, want: null, wantFor: 0, jumpFor: 0, combo: 0, comboHold: 0, armor: false, yellWait: 0, tagWait: 90,
       })
       f.health = f.max
     }
@@ -136,10 +157,11 @@ export function createMatch(mode: Mode, crew: Loadout, foeHealth: number, foePow
     m.phase = phase
     m.stage = 'intro'
     // The first call runs four seconds. After that he just says the number.
-    m.hold = m.round === 1 ? opening : 130
+    m.hold = mode === 'lab' ? 40 : m.round === 1 ? opening : 130
     events.push({ type: 'round', round: m.round, phase })
   }
-  open(mode === 'hard' ? 'squad' : 'solo')
+  open(mode === 'lab' ? 'squad' : openers[tier])
+  you.meter = crew.start
 
   function pose(f: Fighter, next: Pose) {
     f.pose = next
@@ -161,6 +183,7 @@ export function createMatch(mode: Mode, crew: Loadout, foeHealth: number, foePow
     f.landed = false
     f.want = null
     f.jumpFor = 0
+    f.armor = !!f.side && tier === boss && act === 'heavy'
     if (act === 'super') {
       f.meter = 0
       f.safe = 40
@@ -177,7 +200,7 @@ export function createMatch(mode: Mode, crew: Loadout, foeHealth: number, foePow
     p.t = p.hits = 0
     p.x = f.x - f.face * 3.4
     p.y = 0
-    f.tagWait = f.side ? (m.phase === 'unleashed' ? 420 : 560) : 480
+    f.tagWait = f.side ? (m.phase === 'unleashed' ? 420 : 560) : crew.rest
     if (f.side) {
       // In Endless the man in front of you can't also run in from the curb.
       if (squadOrder[f.tag % squadOrder.length] === f.rider) f.tag++
@@ -256,17 +279,35 @@ export function createMatch(mode: Mode, crew: Loadout, foeHealth: number, foePow
       } else events.push({ type: 'block', side: to.side, x, y })
       return true
     }
-    from.combo = from.comboHold ? from.combo + 1 : 1
+    if (!from.comboHold) {
+      from.combo = from.dealt = from.flair = 0
+      from.used = ''
+    }
+    from.combo++
     from.comboHold = 75
     // Long strings scale down so nobody is ever stuck for a whole bar.
     const scaling = Math.max(0.3, 1 - 0.08 * (from.combo - 1))
     const damage = blow.damage * scaling * (from.side ? m.foePower * (m.phase === 'unleashed' ? 1.12 : 1) : crew.power)
-    to.health = Math.max(0, to.health - damage)
+    // Nobody goes down in the lab.
+    to.health = Math.max(mode === 'lab' ? 1 : 0, to.health - damage)
+    from.dealt += damage
+    from.flair += from.used.includes(by) ? 1 : 3
+    from.used += by + ' '
     fill(from, 7 + blow.damage * 0.8)
     fill(to, 4 + blow.damage * 0.5)
-    push(blow.push)
     m.freeze = blow.stop
-    if (!from.side) m.best = Math.max(m.best, from.combo)
+    if (!from.side) {
+      m.best = Math.max(m.best, from.combo)
+      m.damage = Math.max(m.damage, from.dealt)
+      m.rank = Math.max(m.rank, rankOf(from.flair))
+    }
+    // Full aura shrugs off one light hit on the way in. A heavy, a guard or a roll still answers it.
+    if (to.armor && to.pose === 'attack' && blow.stop < big && to.health > 0) {
+      to.armor = false
+      events.push({ type: 'shrug', side: to.side, x, y })
+      return true
+    }
+    push(blow.push)
     if (blow.launch || to.y > 0 || to.health <= 0) {
       pose(to, 'launched')
       to.stun = 0
@@ -276,7 +317,7 @@ export function createMatch(mode: Mode, crew: Loadout, foeHealth: number, foePow
       pose(to, 'hurt')
       to.stun = blow.stun
     }
-    events.push({ type: 'hit', side: from.side, x, y, heavy: blow.stop > 7, damage, combo: from.combo, by })
+    events.push({ type: 'hit', side: from.side, x, y, heavy: blow.stop >= big, damage, combo: from.combo, by })
     return true
   }
 
@@ -352,7 +393,8 @@ export function createMatch(mode: Mode, crew: Loadout, foeHealth: number, foePow
       if (move.name === 'super') {
         if ((f.t - move.startup) % 9 === 0 && overlaps(f, move, foe)) {
           const last = f.t + 9 >= move.startup + move.active
-          strike(f, foe, last ? { ...move, damage: 9, launch: 0.24, push: 0.13, stop: 12 } : move, 'super', foe.x, foe.y + 1.3)
+          const damage = (last ? 9 : move.damage) * (f.side ? 1 : crew.finish)
+          strike(f, foe, last ? { ...move, damage, launch: 0.24, push: 0.13, stop: 16 } : { ...move, damage }, 'super', foe.x, foe.y + 1.3)
         }
       } else if (!f.landed && overlaps(f, move, foe)) {
         const x = f.x + f.face * Math.min(move.reach, Math.abs(foe.x - f.x))
@@ -433,7 +475,7 @@ export function createMatch(mode: Mode, crew: Loadout, foeHealth: number, foePow
       if ((p.t === 18 || (twice && p.t === 32)) && Math.abs(target.x - p.x) < 1.5) {
         const { damage, stun, push, launch, crush } = p.spec
         const floor = p.prop === cone ? Math.max(launch, 0.15) : launch
-        if (strike(owner, target, { damage, stun, push, crush, launch: floor, stop: 9 }, 'tag', target.x, 1.4)) {
+        if (strike(owner, target, { damage, stun, push, crush, launch: floor, stop: 11 }, 'tag', target.x, 1.4)) {
           p.hits++
           if (p.rider === 1 && target.pose === 'hurt') target.slow = 150
         }
@@ -450,6 +492,15 @@ export function createMatch(mode: Mode, crew: Loadout, foeHealth: number, foePow
     }
   }
 
+  // The lab hands everything back once a string is over.
+  function refill() {
+    you.meter = fullMeter
+    for (const f of fighters)
+      if (!other(f).comboHold && !f.stun) {
+        f.health = f.max
+        f.guard = 100
+      }
+  }
   function finishRound(loser: Fighter, time: boolean) {
     m.stage = 'ko'
     for (const shot of shots) shot.live = false
@@ -461,7 +512,10 @@ export function createMatch(mode: Mode, crew: Loadout, foeHealth: number, foePow
       loser.vy = 0.1
       loser.y = 0.02
     }
-    events.push({ type: 'ko', side: loser.side, time })
+    const winner = other(loser)
+    const clean = winner.health >= winner.max
+    if (clean && loser.side) m.clean++
+    events.push({ type: 'ko', side: loser.side, time, clean })
   }
   function settle() {
     const lost = you.health < dev.health
@@ -496,7 +550,7 @@ export function createMatch(mode: Mode, crew: Loadout, foeHealth: number, foePow
     if (wins[0] === 2 || wins[1] === 2) return over(!lost)
     m.round++
     reset()
-    open(m.round >= 3 ? 'unleashed' : 'squad')
+    open(m.round >= 3 || tier === boss ? 'unleashed' : 'squad')
   }
   function over(won: boolean) {
     m.won = won
@@ -545,6 +599,7 @@ export function createMatch(mode: Mode, crew: Loadout, foeHealth: number, foePow
     physics(you)
     physics(dev)
     world()
+    if (mode === 'lab') return refill()
     m.clock--
     if (you.health <= 0 || dev.health <= 0) finishRound(you.health <= 0 ? you : dev, false)
     else if (m.clock <= 0) finishRound(you.health < dev.health ? you : dev, true)
