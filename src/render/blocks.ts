@@ -26,31 +26,31 @@ export const cabin = {
 
 // One pass does the whole pixel grade: light falls into bands, shadows and highlights shift hue,
 // and a 4×4 Bayer matrix breaks up the edges. The same shader bends the bus around a yell.
-function grade(material: T.Material, joints?: T.Group[], offsets?: T.Vector2[]) {
-  if (joints) material.customProgramCacheKey = () => 'riders-' + joints.length
+function grade(material: T.Material, poses?: T.DataTexture) {
+  if (poses) material.customProgramCacheKey = () => 'rig'
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, cabin)
-    if (joints) {
-      // All vertices of a rigid piece follow one joint. The world matrices are updated by Three.
-      shader.uniforms.joints = { value: joints.map((g) => g.matrixWorld) }
-      shader.uniforms.cells = { value: offsets }
+    if (poses) {
+      // Every vertex of a rigid piece follows one joint: four matrix columns, then a face-cell offset and how far it sits back in the dark.
+      shader.uniforms.poses = { value: poses }
       shader.vertexShader = `
         attribute float joint;
-        uniform mat4 joints[${joints.length}];
-        uniform vec2 cells[${joints.length}];
+        uniform highp sampler2D poses;
+        varying float vDim;
+        vec4 bone(int k) { return texelFetch(poses, ivec2(k, int(joint)), 0); }
       ` + shader.vertexShader
         .replace('#include <uv_vertex>', `
           #include <uv_vertex>
+          vDim = bone(4).z;
+          mat4 pose = mat4(bone(0), bone(1), bone(2), bone(3));
           #ifdef USE_MAP
-            vMapUv += cells[int(joint)];
+            vMapUv += bone(4).xy;
           #endif
         `)
-        .replace('#include <beginnormal_vertex>', `
-          mat4 pose = joints[int(joint)];
-          vec3 objectNormal = transpose(inverse(mat3(pose))) * normal;
-        `)
+        .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = transpose(inverse(mat3(pose))) * normal;')
         .replace('#include <begin_vertex>', 'vec3 transformed = (pose * vec4(position, 1.)).xyz;')
     }
+    const dim = poses ? ' * (1. - vDim * vec3(.62, .56, .34))' : ''
     shader.vertexShader = ('uniform vec3 wave;\nvarying float vGlow;\n' + shader.vertexShader).replace(
       '#include <project_vertex>',
       `
@@ -76,6 +76,7 @@ function grade(material: T.Material, joints?: T.Group[], offsets?: T.Vector2[]) 
       uniform float pixelScale;
       uniform vec3 waveTint, shade, sunlit;
       varying float vGlow;
+      ${poses ? 'varying float vDim;' : ''}
       float bayer() {
         ivec2 p = ivec2(gl_FragCoord.xy);
         int d = p.x ^ p.y;
@@ -94,7 +95,7 @@ function grade(material: T.Material, joints?: T.Group[], offsets?: T.Vector2[]) 
         float band = (floor(level * 7. + .5 + (grid - .5) * .55 * pixelScale)) / 7.;
         outgoingLight *= band / level * mix(shade, sunlit, smoothstep(.34, 1.05, band));
       #endif
-      outgoingLight = mix(outgoingLight, waveTint, step(grid, vGlow) * .5);
+      outgoingLight = mix(outgoingLight, waveTint, step(grid, vGlow) * .5)${dim};
       #include <opaque_fragment>
     `,
       )
@@ -173,82 +174,61 @@ export function weld(child: T.Group) {
   child.removeFromParent()
 }
 
-export function movingBlocks() {
-  const blocks: { parent: T.Group; color: T.Color; local: T.Matrix4 }[] = []
-  function add(
-    parent: T.Group,
-    color: number,
-    x: number,
-    y: number,
-    z: number,
-    w: number,
-    h: number,
-    d: number,
-  ) {
-    blocks.push({
-      parent,
-      color: new T.Color(color),
-      local: new T.Matrix4().makeScale(w, h, d).setPosition(x, y, z),
-    })
-  }
-  function mount(scene: T.Scene) {
-    const geometry = cube.clone()
-    paintCube(geometry, new T.Color(0xffffff))
-    const mesh = new T.InstancedMesh(geometry, matte, blocks.length)
-    mesh.frustumCulled = false
-    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
-    blocks.forEach(({ color }, i) => mesh.setColorAt(i, color))
-    scene.add(mesh)
-    const matrix = new T.Matrix4()
-    // The scene updates world transforms just before this callback.
-    scene.onBeforeRender = () => {
-      for (let i = 0; i < mesh.count; i++) {
-        const { parent, local } = blocks[i]
-        mesh.setMatrixAt(i, matrix.multiplyMatrices(parent.matrixWorld, local))
-      }
-      mesh.instanceMatrix.needsUpdate = true
-    }
-    return mesh
-  }
-  return { add, mount, blocks }
-}
+const shown = (object: T.Object3D | null): boolean => !object || (object.visible && shown(object.parent))
+const stride = 20
 
-// Keep the back row first, so close views skip the whole front row with one draw range.
-export function batchRiders(scene: T.Scene, joints: T.Group[], rear: number, sheet: CanvasRenderingContext2D) {
-  const cells = joints.map(() => new T.Vector2())
-  const batches = [0, 2].map((layer) => {
+// Draws every joint of a cast in three calls, whatever moves. Hidden joints collapse to a point.
+// The first `rear` joints can be drawn alone when a camera never sees the rest.
+export function rig(scene: T.Scene, joints: T.Group[], sheet: T.Texture, rear = joints.length) {
+  const data = new Float32Array(joints.length * stride)
+  const poses = new T.DataTexture(data, stride / 4, joints.length, T.RGBAFormat, T.FloatType)
+  const batches = [matte, bright, printed].map((base, layer) => {
     const pieces: T.BufferGeometry[] = []
     let backCount = 0
-    joints.forEach((g, index) => {
-      const group = parts.get(g)![layer]
-      for (const piece of group) {
+    joints.forEach((joint, index) => {
+      for (const piece of parts.get(joint)?.[layer] ?? []) {
         const ids = new Uint8Array(piece.attributes.position.count).fill(index)
         piece.setAttribute('joint', new T.BufferAttribute(ids, 1))
         if (index < rear) backCount += piece.index!.count
         pieces.push(piece)
       }
-      group.length = 0
     })
     const geometry = mergeGeometries(pieces)
-    const material = layer === 0 ? matte.clone() : printed.clone()
-    if (layer === 2) material.map = texture(sheet)
-    grade(material, joints, cells)
+    const material = base.clone()
+    if (layer === 2) material.map = sheet
+    grade(material, poses)
     const mesh = new T.Mesh(geometry, material)
     mesh.frustumCulled = false
     scene.add(mesh)
-    return { geometry, backCount }
+    return { mesh, geometry, backCount }
   })
+  for (const joint of joints) parts.delete(joint)
+  // The scene updates world transforms just before this callback.
+  scene.onBeforeRender = () => {
+    for (let i = 0; i < joints.length; i++) {
+      if (shown(joints[i])) joints[i].matrixWorld.toArray(data, i * stride)
+      else data.fill(0, i * stride, i * stride + 16)
+    }
+    poses.needsUpdate = true
+  }
   return {
-    cells,
-    frame(close: boolean) {
-      for (const { geometry, backCount } of batches)
-        geometry.setDrawRange(0, close ? backCount : geometry.index!.count)
+    meshes: batches.map(({ mesh }) => mesh),
+    cell(joint: number, u: number, v: number) {
+      data[joint * stride + 16] = u
+      data[joint * stride + 17] = v
+    },
+    dim(joint: number, amount: number) {
+      data[joint * stride + 18] = amount
+    },
+    only(back: boolean) {
+      for (const { geometry, backCount } of batches) geometry.setDrawRange(0, back ? backCount : geometry.index!.count)
     },
   }
 }
 
-export function bake(sheet: CanvasRenderingContext2D) {
-  printed.map = backlit.map = texture(sheet)
+// Merges everything built since the last call. The bus and the arena each bake once.
+export function bake(sheet: T.Texture) {
+  printed.map = backlit.map = sheet
   for (const [parent, layers] of parts) {
     layers.forEach((pieces, i) => {
       if (pieces.length) parent.add(new T.Mesh(mergeGeometries(pieces), materials[i]))

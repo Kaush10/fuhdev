@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { box, group } from './blocks'
-import type { Toy } from '../game'
+import type { Toy } from '../driver'
 
 type Target = Toy | 'dev'
 
