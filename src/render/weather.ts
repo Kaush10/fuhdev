@@ -145,30 +145,16 @@ export function weather(bus: T.Group) {
   }
   const pane = new T.PlaneGeometry(13, 1.82)
   const mist = new T.MeshBasicMaterial({ map: texture(breath), transparent: true, depthWrite: false })
-  for (const side of [-1, 1]) {
-    const window = new T.Mesh(pane, mist)
-    window.position.set(side * 2.43, 1.95, 0)
-    window.rotation.y = (-side * Math.PI) / 2
-    fogged.add(window)
-  }
+  const sides = (far: number, width = 2.46) => [-1, 1].map((side) =>
+    pane.clone().scale(1 + far * 0.2, 1 + far * 0.5, 1).rotateY(-side * Math.PI / 2).translate(side * (width + far * 0.7), 1.95, 0))
+  fogged.add(new T.Mesh(mergeGeometries(sides(0, 2.43)), mist))
   const outdoors = group(bus)
   for (const fall of Object.values(falls)) fall.maps = [fall.map, fall.map.clone()]
   const layers = [0, 1].map((far) => {
     const glass = new T.MeshBasicMaterial({ map: falls.rain!.maps![far], transparent: true, depthWrite: false, opacity: far ? 0.62 : 1 })
-    for (const side of [-1, 1]) {
-      const window = new T.Mesh(pane, glass)
-      window.position.set(side * (2.46 + far * 0.7), 1.95, 0)
-      window.scale.set(1 + far * 0.2, 1 + far * 0.5, 1)
-      window.rotation.y = (-side * Math.PI) / 2
-      outdoors.add(window)
-    }
-    for (const end of [-1, 1]) {
-      const window = new T.Mesh(pane, glass)
-      window.position.set(0, 2.2, end * (6.52 + far * 0.7))
-      window.scale.setScalar(1.1)
-      window.rotation.y = end > 0 ? Math.PI : 0
-      outdoors.add(window)
-    }
+    const ends = [-1, 1].map((end) =>
+      pane.clone().scale(1.1, 1.1, 1.1).rotateY(end > 0 ? Math.PI : 0).translate(0, 2.2, end * (6.52 + far * 0.7)))
+    outdoors.add(new T.Mesh(mergeGeometries([...sides(far), ...ends]), glass))
     return glass
   })
   // Snow settles along every ledge it can find.

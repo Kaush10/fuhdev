@@ -426,6 +426,8 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
         body.position.z += close * (z < -4 ? 0.62 : 0.2)
         body.rotation.y += Math.sign(x) * close * 0.3
       }
+      // Let the two behind lean into the aisle for the reaction and the answer.
+      if (front && i < 9) body.rotation.z -= Math.sign(x) * 0.54 * Math.max(acting.stunned, acting.lean)
       if (front && acting.lean) {
         // Eyes locked on Dev the whole way in.
         head.rotation.x = -0.06 - acting.lean * 0.24
@@ -434,8 +436,6 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
       if (acting.stunned && front) {
         head.rotation.set(-0.06, 0, Math.sin(t * 31 + i) * 0.014)
         body.position.y = 0.71
-        // The seats behind lean into the aisle to see who said that.
-        if (i < 9) body.rotation.z = -Math.sign(x) * 0.34
       }
       if (casual) {
         body.rotation.set(0, 0, 0)

@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { fullMeter, opening, type FightEvent, type Fighter, type Match } from '../fight/engine'
 import { squad, tags } from '../fight/moves'
 import type { Ride } from '../game'
-import { box, cabin, canvas, group, panel, rig, texture } from './blocks'
+import { box, cabin, canvas, group, panel, rig, texture, weld } from './blocks'
 import { coach } from './coach'
 import type { Expression } from './faces'
 import { figure, type Figure, type StanceName } from './figure'
@@ -16,15 +16,19 @@ const gold = 0xffc21a,
   red = 0xd2202a,
   brick = 0x7c3a30
 
-// The arches, as two overlapping parabolas of lit blocks.
+// Join the ends of each segment so there are no dark gaps on the steep sides.
 function arches(parent: T.Object3D, x: number, y: number, z: number, size: number) {
-  for (const side of [-1, 1])
-    for (let i = -9; i <= 9; i++) {
-      const k = i / 9
-      const next = (i + 0.5) / 9
-      const slope = Math.atan2(-2 * next * 1.5, 0.5)
-      box(parent, i % 4 ? gold : 0xffe27a, x + (side * 0.5 + k * 0.5) * size, y + (1 - k * k) * 1.5 * size, z, 0.17 * size, 0.27 * size, 0.2 * size, true, slope * 0.36)
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 12; i++) {
+      const a = i * Math.PI / 12, b = (i + 1) * Math.PI / 12
+      const dx = (Math.cos(a) - Math.cos(b)) * 0.5
+      const dy = (Math.sin(b) - Math.sin(a)) * 1.5
+      const cx = side * 0.5 - Math.cos(a) * 0.5 + dx / 2
+      const cy = Math.sin(a) * 1.5 + dy / 2
+      box(parent, i === 5 || i === 6 ? 0xffde57 : gold, x + cx * size, y + cy * size, z,
+        (Math.hypot(dx, dy) + 0.055) * size, 0.215 * size, 0.2 * size, true, Math.atan2(dy, dx))
     }
+  }
 }
 
 function storefront(parent: T.Object3D) {
@@ -130,7 +134,7 @@ function car(parent: T.Object3D, x: number, z: number, color: number, yaw: numbe
     box(g, side > 0 ? 0xfff3b0 : 0xff3a30, side * 1.86, 0.68, 0.5, 0.04, 0.16, 0.32, true)
     box(g, side > 0 ? 0xfff3b0 : 0xff3a30, side * 1.8, 0.68, 0.79, 0.14, 0.13, 0.02, true)
   }
-  return g
+  weld(g)
 }
 
 function lamp(parent: T.Object3D, x: number, z: number) {
@@ -412,6 +416,7 @@ export function createArena(stage: Stage, s: Ride) {
   const words: Word[] = []
   const say = (text: string, ink: string, size = 3) => {
     const made = word(text, ink, size)
+    stage.renderer.initTexture(made.sprite.material.map!)
     scene.add(made.sprite)
     words.push(made)
     return made
@@ -433,16 +438,15 @@ export function createArena(stage: Stage, s: Ride) {
     clash: say('TOO LOUD!', '#ffe02f'),
   }
   // One at a time, over their heads: a long combo must not bury the fighters in its own words.
-  const smacks = [...words]
   const smack = (w: Word, x: number, y: number, size: number, span?: number) => {
-    for (const other of smacks) other.life = 0
-    pop(w, x, Math.max(2.65, y + 0.9), size, span)
+    for (const other of words) other.life = 0
+    pop(w, x, Math.max(2.94, y + 0.95), size, span)
   }
   const tagLines = new Map<number, Word>([
     ...tags.map(({ line }, i) => [7 + i, say(line, '#6ffbff')] as const),
     ...Object.entries(squad).map(([rider, { line }]) => [Number(rider), say(line, '#ffb06a')] as const),
   ])
-  const banners = [say('FUH YOU DAVE!', '#fff3a0'), say('GO BACK TO MIDDLE SCHOOL!', '#ffb06a')]
+  const banners = [say('FUH YOU DEV!', '#fff3a0'), say('GO BACK TO MIDDLE SCHOOL!', '#ffb06a')]
   const shotWords = Array.from({ length: 6 }, () => {
     const sprite = banners[0].sprite.clone()
     scene.add(sprite)
@@ -490,13 +494,14 @@ export function createArena(stage: Stage, s: Ride) {
       ;[stance, face, rate] = wound[f.pose]!
       if (f.pose === 'roll') spin = Math.min(1, f.t / 22) * Math.PI * 2 * Math.sign(f.vx * f.face || 1)
     } else if (m.stage === 'intro' && m.hold < 60 && f.side) face = 'rage'
-    if (f.side && m.phase === 'unleashed' && !f.stun && f.pose !== 'ko' && f.pose !== 'down') face = move ? 'rage' : 'rage'
+    if (f.side && m.phase === 'unleashed' && !f.stun && f.pose !== 'ko' && f.pose !== 'down') face = 'rage'
     if (m.stage === 'unleash' && f.side) {
       stance = m.hold > 60 ? 'charge' : 'yell'
       face = 'rage'
     }
     fig.root.position.set(f.x, 0, f.side ? 0.02 : 0)
-    const yaw = f.face * (stance === 'taunt' || stance === 'win' ? 0.35 : 1.12)
+    const posing = stance === 'taunt' || stance === 'win' || m.stage === 'intro' || m.stage === 'unleash'
+    const yaw = f.face * (posing ? 0.35 : 0.98)
     fig.root.rotation.y += (yaw - fig.root.rotation.y) * (1 - Math.exp(-22 * dt))
     const breath = Math.sin(t * 5.2 + f.side * 2) * 0.02
     // Hit-stop shakes whoever is being hit.
@@ -543,16 +548,18 @@ export function createArena(stage: Stage, s: Ride) {
       dim = hit = 0
       for (const w of words) w.life = 0
       spark.fill(0)
+      sparks.instanceMatrix.array.fill(0)
+      nextSpark = 0
+      superBy = -1
     },
     on(e: FightEvent, m: Match) {
       if (e.type === 'hit') {
         const color = e.side ? 0xffb04a : 0xffe02f
         burst(e.x, e.y, e.heavy ? 22 : 11, color, e.heavy ? 5.4 : 3.4)
         const set = e.heavy ? impact.heavy : impact.light
-        if (e.by !== 'super' || e.heavy) smack(set[wordTurn++ % 3], e.x, e.y, e.heavy ? 0.6 : 0.4)
+        if (e.by !== 'super' || e.heavy) smack(set[wordTurn++ % 3], e.x, e.y, e.heavy ? 0.43 : 0.33)
         hit = e.heavy ? 1 : 0.45
         cheer[e.side] = e.heavy ? 1.3 : 0.6
-        if (!cheer[1 - e.side]) cheer[1 - e.side] = 0
       } else if (e.type === 'block' || e.type === 'perfect' || e.type === 'break' || e.type === 'parried') {
         burst(e.x, e.y, e.type === 'block' ? 7 : 20, e.type === 'break' ? 0xff6a5a : 0x8fe9ff, e.type === 'block' ? 2.4 : 4.6)
         smack(impact[e.type], e.x, e.y, e.type === 'block' ? 0.34 : 0.5, 0.8)
@@ -561,7 +568,7 @@ export function createArena(stage: Stage, s: Ride) {
         const shot = m.shots[0]
         burst(shot.x, 1.4, 24, 0xffe02f, 5)
         smack(impact.clash, shot.x, 1.6, 0.5)
-      } else if (e.type === 'tag') pop(tagLines.get(e.rider)!, m.fighters[1 - e.side].x, 3.4, 0.44, 1.1, 0.2)
+      } else if (e.type === 'tag' && e.rider !== 2) smack(tagLines.get(e.rider)!, m.fighters[1 - e.side].x, 1.8, 0.38, 0.75)
       else if (e.type === 'super') {
         superBy = e.side
         superAt = 0
@@ -636,74 +643,86 @@ export function createArena(stage: Stage, s: Ride) {
       }
       shadows.instanceMatrix.needsUpdate = true
 
-      // Sparks fall, words pop and settle.
+      sparks.count = 0
       for (let i = 0; i < sparkCount; i++) {
         const k = i * 6
+        if (spark[k + 4] <= 0) continue
+        spark[k + 4] -= dt
         if (spark[k + 4] <= 0) {
-          place(sparks, i, 0, -9, 0, 0)
+          place(sparks, i, 0, 0, 0, 0)
           continue
         }
-        spark[k + 4] -= dt
+        sparks.count = i + 1
         spark[k] += spark[k + 2] * dt
         spark[k + 1] = Math.max(0.03, spark[k + 1] + spark[k + 3] * dt)
         spark[k + 3] -= 11 * dt
         place(sparks, i, spark[k], spark[k + 1], 0.75 + (i % 5) * 0.08, spark[k + 5] * Math.min(1, spark[k + 4] * 6), undefined, i)
       }
-      sparks.instanceMatrix.needsUpdate = true
+      if (sparks.count) sparks.instanceMatrix.needsUpdate = true
 
+      const reach = Math.tan(T.MathUtils.degToRad(19)) * (camera.position.z - 1.1) * camera.aspect * 0.92
+      waves.count = 0
       m.shots.forEach((shot, i) => {
         const banner = shotWords[i]
-        const { sprite, wide } = banners[shot.side]
-        const tall = portrait ? 0.62 : 0.4
         banner.visible = shot.live
+        if (!shot.live) return
+        const { sprite, wide } = banners[shot.side]
+        const tall = Math.min(2 * reach / wide, portrait ? 0.38 : 0.32)
+        const room = reach - tall * wide / 2
         banner.material = sprite.material
         banner.scale.set(tall * wide, tall, 1)
-        banner.position.set(shot.x - Math.sign(shot.vx) * 0.5, 2.5, 1.1)
+        banner.position.set(T.MathUtils.clamp(shot.x, camera.position.x - room, camera.position.x + room), 2.95, 1.1)
+        const dir = Math.sign(shot.vx)
         for (let k = 0; k < 2; k++) {
           const grow = Math.min(1, shot.t / 9) * (shot.heavy ? 1.35 : 1.1) * (1 - k * 0.3)
-          const dir = Math.sign(shot.vx) || 1
-          place(waves, i * 2 + k, shot.x - dir * k * 0.7, shot.live ? shot.y : -9, 0.3, shot.live ? grow : 0, undefined, dir < 0 ? Math.PI : 0)
-          waves.setColorAt(i * 2 + k, paint.setHex(shot.side ? (k ? 0xff4a3a : 0xffa04a) : k ? 0x48c8ff : 0xffe02f))
+          place(waves, waves.count, shot.x - dir * k * 0.7, shot.y, 0.3, grow, grow, dir < 0 ? Math.PI : 0)
+          waves.setColorAt(waves.count++, paint.setHex(shot.side ? (k ? 0xff4a3a : 0xffa04a) : k ? 0x48c8ff : 0xffe02f))
         }
       })
-      // The super is six waves at once, each as tall as the arches.
       const caster = superBy >= 0 ? m.fighters[superBy] : null
-      const blasting = caster?.move?.name === 'super' && caster.t >= caster.move.startup && !m.freeze
-      for (let k = 0; k < 6; k++) {
-        const travel = (superAt * 1.9 + k / 6) % 1
-        place(waves, 12 + k, caster ? caster.x + caster.face * (1 + travel * 7.4) : 0, 1.35, 0.35, blasting ? 0.7 + travel * 1.5 : 0, undefined, caster && caster.face < 0 ? Math.PI : 0)
-        waves.setColorAt(12 + k, paint.setHex([0xffe02f, 0xffffff, 0x48f0ff, 0xff48a8, 0xffb01d, 0x6dffb0][k]))
+      const blasting = caster?.move?.name === 'super' && caster.t >= caster.move.startup && caster.t < caster.move.startup + caster.move.active
+      if (blasting) {
+        for (const color of [0xffe02f, 0xffffff, 0x48f0ff, 0xff48a8, 0xffb01d, 0x6dffb0]) {
+          const travel = (caster.t / 32 + waves.count / 6) % 1
+          const size = 0.7 + travel * 1.5
+          place(waves, waves.count, caster.x + caster.face * (1 + travel * 7.4), 1.35, 0.35, size, size, caster.face < 0 ? Math.PI : 0)
+          waves.setColorAt(waves.count++, paint.setHex(color))
+        }
       }
-      waves.instanceMatrix.needsUpdate = true
-      waves.instanceColor!.needsUpdate = true
-
-      // Aura: blue on you with a full bar, gold and crimson on Dev once he has lost it.
-      for (let i = 0; i < 64; i++) {
-        const side = i % 2
-        const f = m.fighters[side]
-        const on = (side && m.phase === 'unleashed') || f.meter >= fullMeter || (caster === f && superAt < 1)
-        const rise = (t * (1.1 + (i % 7) * 0.13) + i * 0.618) % 1
-        const a = i * 2.39
-        place(
-          flames, i, f.x + Math.cos(a) * (0.62 - rise * 0.3), f.y + rise * 2.7, Math.sin(a) * 0.4 - 0.1,
-          on && f.pose !== 'ko' ? 0.15 * (1 - rise) + 0.02 : 0, on && f.pose !== 'ko' ? 0.42 * (1 - rise) + 0.04 : 0,
-        )
-        flames.setColorAt(i, paint.setHex(side ? (i % 6 < 3 ? 0xff3a3a : 0xffc21a) : i % 6 < 3 ? 0x48f0ff : 0xfff3b0))
+      if (waves.count) {
+        waves.instanceMatrix.needsUpdate = true
+        waves.instanceColor!.needsUpdate = true
       }
-      flames.instanceMatrix.needsUpdate = true
-      flames.instanceColor!.needsUpdate = true
 
-      const reach = Math.tan(T.MathUtils.degToRad(19)) * (camera.position.z - 1.1) * camera.aspect
+      // Pack only the lit side of the aura into the instance buffer.
+      flames.count = 0
+      for (const f of m.fighters) {
+        if (f.pose === 'ko' || !(f.side && m.phase === 'unleashed' || f.meter >= fullMeter || caster === f && superAt < 1)) continue
+        for (let i = f.side; i < 64; i += 2) {
+          const rise = (t * (1.1 + (i % 7) * 0.13) + i * 0.618) % 1
+          const a = i * 2.39
+          place(flames, flames.count, f.x + Math.cos(a) * (0.62 - rise * 0.3), f.y + rise * 2.7, Math.sin(a) * 0.4 - 0.1,
+            0.15 * (1 - rise) + 0.02, 0.42 * (1 - rise) + 0.04)
+          flames.setColorAt(flames.count++, paint.setHex(f.side ? (i % 6 < 3 ? 0xff3a3a : 0xffc21a) : i % 6 < 3 ? 0x48f0ff : 0xfff3b0))
+        }
+      }
+      if (flames.count) {
+        flames.instanceMatrix.needsUpdate = true
+        flames.instanceColor!.needsUpdate = true
+      }
+
       for (const w of words) {
         w.sprite.visible = w.life > 0
         if (!w.sprite.visible) continue
         w.life -= dt
         const age = 1 - w.life / w.span
-        const size = Math.min((2 * reach) / w.wide, w.size * (portrait ? 1.15 : 1) * (1 + 0.7 * Math.max(0, 1 - age * 7)))
-        const room = reach - (size * w.wide) / 2
+        const space = portrait ? reach * 0.55 : reach
+        const size = Math.min((2 * space) / w.wide, w.size * (1 + 0.55 * Math.max(0, 1 - age * 7)))
+        const room = space - (size * w.wide) / 2
         w.sprite.scale.set(size * w.wide, size, 1)
         w.sprite.position.x = T.MathUtils.clamp(w.x, camera.position.x - room, camera.position.x + room)
-        w.sprite.position.y += w.rise * dt
+        if (portrait) w.sprite.position.y = look.y + reach / camera.aspect * (0.29 + age * 0.07)
+        else w.sprite.position.y += w.rise * dt
         w.sprite.material.opacity = age > 0.85 ? 0.5 : 1
       }
 
@@ -719,24 +738,24 @@ export function createArena(stage: Stage, s: Ride) {
       const mid = (m.you.x + m.dev.x) / 2
       const gap = Math.abs(m.you.x - m.dev.x)
       const half = Math.tan(T.MathUtils.degToRad(19))
-      const span = Math.max(portrait ? 3.2 : 5.6, gap + (portrait ? 2.3 : 3.4))
+      const span = Math.max(portrait ? 3.8 : 5.6, gap + (portrait ? 2.85 : 3.4))
       const distance = Math.min(portrait ? 40 : 13.5, Math.max(portrait ? 8 : 8.8, span / (2 * half * camera.aspect)))
-      target.set(mid * 0.92, portrait ? 1.5 : 1.95 + (distance - 8.8) * 0.06, 0)
-      eye.set(mid * 0.86, target.y + 0.5 + distance * 0.02, distance)
+      target.set(mid * 0.96, portrait ? 1.5 : 1.95 + (distance - 8.8) * 0.06, 0)
+      eye.set(mid * 0.92, target.y + 0.5 + distance * 0.02, distance)
       if (arriving) {
         const pan = T.MathUtils.smoothstep(at, 1.8, 3.8)
         target.set(T.MathUtils.lerp(-3.4, 0.6, pan), T.MathUtils.lerp(1.7, 2.5, pan), T.MathUtils.lerp(-4, -2, pan))
         eye.set(T.MathUtils.lerp(-1.6, 1.4, pan), 1.9, (portrait ? 8 : 5.2) + pan * (portrait ? 9 : 3.6))
       } else if (superAt < 0.85 && caster) {
         target.set(caster.x + caster.face * 0.5, 1.55, 0)
-        eye.set(caster.x + caster.face * 1.6, 1.25, portrait ? 6.6 : 4.4)
+        eye.set(caster.x + caster.face * 1.6, 1.25, portrait ? 7.3 : 5.1)
       } else if (m.stage === 'ko' && koAt < 2.2) {
         const loser = m.fighters[m.you.health < m.dev.health ? 0 : 1]
         target.set(loser.x * 0.8 + mid * 0.2 - loser.face * 0.7, 1.1 + loser.y * 0.4, 0)
         eye.set(target.x, 1.7, portrait ? 9 : 6.2)
       } else if (m.stage === 'unleash' || (m.stage === 'intro' && m.round === 1 && m.hold > opening - 70)) {
         target.set(m.dev.x - 0.2, 1.6, 0)
-        eye.set(m.dev.x - 1.3, 1.5, portrait ? 7 : 4.8)
+        eye.set(m.dev.x - 1.3, 1.5, portrait ? 7.8 : 5.6)
       } else if (m.stage === 'over') {
         // The winner stands clear of the results card: beside it on a desk, above it on a phone.
         const winner = m.fighters[m.won ? 0 : 1]
@@ -751,6 +770,7 @@ export function createArena(stage: Stage, s: Ride) {
       camera.lookAt(look)
       camera.fov = 38
       camera.updateProjectionMatrix()
+      slab.visible = camera.position.z > 13
       stage.fit(backdrop)
       const shake = still ? 0 : (hit * 0.018 + (blasting ? 0.008 : 0)) * (s.shake / 100)
       // Thumbs live at the bottom of a phone, so the fight sits above them.
