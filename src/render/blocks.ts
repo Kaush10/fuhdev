@@ -114,13 +114,15 @@ function grade(material: T.Material, poses?: T.DataTexture) {
   }
   return material
 }
-const materials = [matte, bright, printed, backlit]
+// Everything that grows shares one tint, so a route can put a whole street in bloom.
+export const leaves = new T.MeshLambertMaterial({ vertexColors: true })
+const materials = [matte, bright, printed, backlit, leaves]
 for (const material of materials) grade(material)
 
-type Layers = [T.BufferGeometry[], T.BufferGeometry[], T.BufferGeometry[], T.BufferGeometry[]]
+type Layers = T.BufferGeometry[][]
 const parts = new Map<T.Object3D, Layers>()
 function layer(parent: T.Object3D, index: number) {
-  if (!parts.has(parent)) parts.set(parent, [[], [], [], []])
+  if (!parts.has(parent)) parts.set(parent, materials.map(() => []))
   return parts.get(parent)![index]
 }
 function paintCube(geo: T.BufferGeometry, c: T.Color, glow = false) {
@@ -149,6 +151,12 @@ export function box(
   const geo = (d > 8 && d < 14 ? plank : cube).clone()
   paintCube(geo, new T.Color(color), glow)
   layer(parent, Number(glow)).push(geo.scale(w, h, d).rotateX(pitch).rotateZ(roll).translate(x, y, z))
+}
+// Light, mid or dark growth, colored later by the route.
+export function leaf(parent: T.Object3D, tone: number, x: number, y: number, z: number, w: number, h: number, d: number) {
+  const geo = cube.clone()
+  paintCube(geo, new T.Color().setScalar([0.62, 0.86, 1.12][tone]))
+  layer(parent, 4).push(geo.scale(w, h, d).translate(x, y, z))
 }
 // Place one printed sheet, facing +z before it turns.
 export function decal(

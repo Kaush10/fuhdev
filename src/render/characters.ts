@@ -9,8 +9,23 @@ import { backpack, faceCell, headOf, loadoutProps, seatedLegs, segment, sheet, s
 import type { banter } from '../banter'
 import { mood, type Ride } from '../game'
 
-// Stage directions for the cold open. Everything rests at zero during a normal ride.
-export type Acting = { point: number; laugh: number; stunned: number; lean: number }
+// Stage directions. The first four come from the cold open, and all of it rests at zero on a normal ride.
+export type Acting = {
+  point: number
+  laugh: number
+  stunned: number
+  lean: number
+  // 0 to 4, the way the driver counts it.
+  heat: number
+  // A timed run is on, whether Dev is in it, and which seats have his back.
+  spar: number
+  rival: number
+  seats: number[]
+  // How the last thing landed: the kids won, Dev won, or she caught everybody.
+  cheer: number
+  gloat: number
+  freeze: number
+}
 
 type Act = {
   phase: number
@@ -27,6 +42,10 @@ type Act = {
   exposed: boolean
   riot: number
   fumble: number
+  fists: boolean
+  hiding: boolean
+  cheer: boolean
+  slump: boolean
 }
 function arm(
   joint: (parent: T.Group) => T.Group,
@@ -99,17 +118,19 @@ function arm(
   if (finger) box(finger, r.skin, 0, 0.082, 0.178, 0.084, 0.088, dev ? 0.36 : 0.231)
   return (t: number, s: Ride, act: Act) => {
     const { phase, shout, laugh, beat, hit, bend, calling, exposed, riot, fumble } = act
+    // The evidence goes behind their backs the second she reaches for the mic.
+    const away = act.casual || act.hiding
     // A loadout prop takes over the hand it sits in: right for a horn, left for a mic or a can.
     const holding = act.holding & (side === 1 ? 1 : 2)
     if (call && screen) {
       call.visible = calling || exposed
       screen.visible = calling
     }
-    if (foam) foam.visible = !act.casual && !!s.owned[1] && !holding
-    if (cuff) cuff.visible = !!s.owned[0] && !holding
-    const mic = lead && !act.casual && !!s.owned[5] && !holding
-    const phone = call && !call.visible && (phase < 3 || phase === 4)
-    const recording = camera && !act.casual && !!s.owned[3] && !holding
+    if (foam) foam.visible = !away && !!s.owned[1] && !holding
+    if (cuff) cuff.visible = !act.hiding && !act.slump && !!s.owned[0] && !holding
+    const mic = lead && !away && !!s.owned[5] && !holding
+    const phone = call && !call.visible && !act.fists && !act.cheer && (phase < 3 || phase === 4)
+    const recording = camera && !away && !!s.owned[3] && !holding
     if (item) item.visible = phone || mic || recording
     if (item && dev) {
       // Loud enough and the phone leaves his hand for a full spin.
@@ -132,6 +153,18 @@ function arm(
       elbow.set(0.5 + act.point * 0.24, h - 0.2 + act.point * 0.1, 0.16 + act.point * 0.24)
       wrist.set(0.4 + act.point * 0.34, h - 0.4 + act.point * 1.02 + jab, 0.4 + act.point * 0.5 + jab)
       hand.rotation.set(-0.5, -0.2, 0)
+    } else if (act.cheer && !holding) {
+      elbow.set(side * 0.66, h + 0.3, 0.12)
+      wrist.set(side * (dev ? 0.42 : 0.6), h + (dev ? 0.4 : 0.76) + beat * 0.1, dev ? 0.02 : 0.16)
+      hand.rotation.z = -side * 0.2
+    } else if (act.slump && !holding) {
+      elbow.set(side * 0.47, h - 0.52, 0.08)
+      wrist.set(side * 0.36, 0.06, 0.3)
+    } else if (act.hiding && !holding) {
+      // One hand over the mouth, the other behind the back.
+      elbow.set(side * 0.56, h - (side === 1 ? 0.14 : 0.42), side === 1 ? 0.36 : -0.1)
+      wrist.set(side * (side === 1 ? 0.08 : 0.2), h + (side === 1 ? 0.18 : -0.5), side === 1 ? 0.6 : -0.36)
+      hand.rotation.z = side === 1 ? 1.2 : 0
     } else if (holding) {
       elbow.set(side * 0.55, h - 0.16, 0.36)
       wrist.set(side * (shout ? 0.24 : 0.42), h + (shout ? 0.1 : -0.12) + beat * 0.02, 0.56)
@@ -170,6 +203,11 @@ function arm(
       elbow.set(-0.533, h - 0.211, 0.338)
       wrist.set(-0.233, h - 0.021, 0.51)
       hand.rotation.x = shout ? -0.098 : 0.222
+    } else if (act.fists) {
+      // Guard up, one shoulder forward, bouncing.
+      const jab = Math.max(0, Math.sin(t * 5.2 + side * 1.6)) ** 6
+      elbow.set(side * 0.58, h - 0.24, 0.32)
+      wrist.set(side * (0.27 - jab * 0.1), h + 0.05 + beat * 0.03, 0.52 + jab * 0.34)
     } else if (dev && phase === 3) {
       elbow.set(side * 0.692, h + 0.024, 0.185)
       wrist.set(side * 0.51, h + 0.39, 0.048)
@@ -238,7 +276,8 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
     duck = 0,
     close = 0,
     turn = 0,
-    point = 0
+    point = 0,
+    nerve = 0
   const heads: T.Group[] = []
   const joints: T.Group[] = []
   const joint = (parent: T.Group) => {
@@ -321,11 +360,11 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
       if (dev && point > 0.4) phase = 0
       const crash = phase === 5,
         beat = Math.sin(t * 12 + i * 1.71),
-        riot = Math.max(acting.laugh * 0.8, Math.min(1, (level - 1) / 4))
+        riot = Math.max(acting.laugh * 0.8, acting.gloat, acting.rival * 0.45, Math.min(1, (level - 1) / 4))
       const slot = front ? speech.front : speech.back
       const talking = slot.rider === i && slot.time > 0
       const answer =
-        front && !casual && !acting.stunned &&
+        front && !casual && !acting.stunned && !acting.gloat && !acting.freeze &&
         (talking ||
           hit > 0.112 ||
           (i === 8 && s.owned[1] > 0 && beat > 0.29) ||
@@ -337,6 +376,7 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
         (talking ||
           crash ||
           acting.laugh > 0 ||
+          acting.gloat > 0 ||
           mega > 0.09 ||
           phase >= 3 ||
           (level >= 1 && hit > 0.05) ||
@@ -349,6 +389,10 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
           : 0
       const shake = laugh || answer || crash ? 0.053 + level * 0.007 : 0.009
       const sway = Math.sin(t * 2.4 + i)
+      // Two of the four spot the mirror first. Everyone has seen it by the time the mic is out.
+      const spooked = front && !answer && !casual && (acting.freeze > 0 || acting.heat >= (i % 2 ? 2 : 3))
+      const corner = !front && !dev && acting.rival > 0.5 && acting.seats.includes(i)
+      const guard = !crash && ((front && acting.spar > 0.5 && !answer && !spooked) || (dev && acting.rival > 0.5 && phase < 3) || corner)
       const sink = dev && phase === 4
       const strain = front ? inhale ** 2 : 0
       body.scale.set(
@@ -367,7 +411,18 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
             mega * 0.12
           : bend * 0.74 + beat * shake - hit * (0.1 + level * 0.02)
       body.rotation.y = i === 1 && laugh ? 0.3 : front && talking ? -Math.sign(x) * 0.18 : 0
-      head.position.y = neck + 0.014 * Math.sin(4 * t + i) - (sink ? 0.16 : 0)
+      if (guard) {
+        body.rotation.x += (corner ? 0.2 : 0.13) + 0.05 * beat
+        body.position.y += Math.abs(Math.sin(t * 5.2 + i)) * 0.07 + (corner ? 0.2 : 0)
+      }
+      if (front) {
+        body.position.y += acting.cheer * (0.06 + 0.2 * Math.abs(Math.sin(t * 8 + i * 1.3))) - (spooked ? nerve * 0.13 : 0) - acting.gloat * 0.08
+        body.rotation.x += acting.gloat * 0.34 + (spooked ? 0.12 : 0)
+      } else if (dev) {
+        body.rotation.x += acting.cheer * 0.3 - acting.gloat * 0.22
+        body.position.y -= acting.cheer * 0.12
+      }
+      head.position.y = neck + 0.014 * Math.sin(4 * t + i) - (sink || acting.cheer * +dev > 0 ? 0.16 : spooked ? 0.09 : 0)
       head.rotation.x = dev
         ? (crash ? -0.2 + beat * 0.113 : tilt[phase]) - hit * 0.14
         : laugh
@@ -387,6 +442,12 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
                 ? 0.19 * beat
                 : 0.037 * sway
           : -x * (laugh ? 0.208 : 0.056) + 0.114 * sway
+      if (front && !answer) {
+        // Over the shoulder at the mirror, then straight back like nothing happened.
+        if (spooked) head.rotation.y = Math.sign(x) * (acting.freeze || Math.sin(t * 3.1 + i * 2) > -0.35 ? 1.5 : 0.3)
+        else head.rotation.y *= 1 - Math.max(acting.spar, acting.gloat)
+        head.rotation.x += acting.gloat * 0.34
+      } else if (dev) head.rotation.x += acting.cheer * 0.26 - acting.gloat * 0.1
       if (dev) {
         body.position.x = 0.14 * duck + (crash ? Math.sin(t * 47) * 0.022 : 0)
         body.position.y -= 0.3 * duck
@@ -426,8 +487,8 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
         body.position.z += close * (z < -4 ? 0.62 : 0.2)
         body.rotation.y += Math.sign(x) * close * 0.3
       }
-      // Let the two behind lean into the aisle for the reaction and the answer.
-      if (front && i < 9) body.rotation.z -= Math.sign(x) * 0.54 * Math.max(acting.stunned, acting.lean)
+      // The two behind lean into the aisle for the reaction and the answer. Before a run they clear it instead.
+      if (front && i < 9) body.rotation.z -= Math.sign(x) * (acting.spar ? -0.22 : 0.54) * Math.max(acting.stunned, acting.lean)
       if (front && acting.lean) {
         // Eyes locked on Dev the whole way in.
         head.rotation.x = -0.06 - acting.lean * 0.24
@@ -447,7 +508,7 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
       const look = casual || (dev ? phase === 1 : !front && sway >= 0.09)
       const stunned = !front && since < 0.3 && !crash && (level > 0 || !dev)
       const chatter = Math.sin(t * 23 + i * 2) > 0
-      const expression: Expression = casual || (front && acting.stunned > 0) ? 'wide' : dev && point > 0.4
+      const expression: Expression = casual || (front && acting.stunned > 0) || (spooked && acting.freeze > 0) ? 'wide' : dev && point > 0.4
         ? chatter || acting.point > 0
           ? 'clapback'
           : 'smug'
@@ -456,13 +517,27 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
           ? 'flat'
           : wince
           ? 'cringe'
+          : acting.cheer > 0 && !crash
+          ? 'crumble'
+          : (acting.gloat > 0 || acting.freeze > 0 || acting.heat >= 3) && phase < 4
+          ? 'smug'
+          : guard && !stunned
+          ? 'battle'
           : stunned && phase < 4
             ? 'wide'
             : devFaces[phase]
         : strain > 0.02
           ? 'puff'
-          : front && acting.lean > 0.3 && !answer
+          : front && acting.cheer > 0
+          ? chatter ? 'howl' : 'shout'
+          : front && acting.gloat > 0
+          ? 'flat'
+          : spooked
+          ? acting.heat >= 3 ? 'cringe' : 'ohh'
+          : (front && acting.lean > 0.3 && !answer) || (guard && !talking && !(corner && laugh))
           ? 'battle'
+          : !front && (acting.cheer > 0 || acting.freeze > 0 || (acting.heat >= 3 && !laugh))
+          ? 'ohh'
           : answer
             ? chatter || talking
               ? 'shout'
@@ -493,6 +568,11 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
       act.calling = duel.active === 1
       act.exposed = reaction === 1 && remaining > 0
       act.riot = riot
+      act.fists = guard
+      act.hiding = spooked && (acting.heat >= 3 || acting.freeze > 0)
+      // Hands in the air for the kids, on the head for Dev and anyone who bet on him.
+      act.cheer = front ? acting.cheer > 0 : dev && (acting.cheer > 0 || acting.gloat > 0) && !crash && phase < 4
+      act.slump = front && acting.gloat > 0
       act.fumble = dev && level >= 3 && since < 0.62 ? since / 0.62 : 0
       for (const move of arms) move(t, s, act)
     }
@@ -522,6 +602,7 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
     close = ease(close, duel.active === huddle, m.dt, 3.4, 5)
     turn = ease(turn, duel.active === glare, m.dt, 3, 6)
     point = acting.point || ease(point, duel.active === clapback, m.dt, 5, 6)
+    nerve = ease(nerve, acting.heat >= 2 || acting.freeze > 0, m.dt, 4, 3)
     buds(duel.active === 0, reaction === 0 ? remaining : 0)
     cast.only(back)
     frontRow.visible = !back

@@ -66,17 +66,18 @@ export const challenges: (Rules & { relic: string; perk: string; cred: number })
 ]
 
 const everything = tactics.map((_, i) => i)
+// `seconds` are the friends in Dev's corner, by seat. They get up for it.
 export const bosses = [
-  { name: 'Dev, Unbothered', taunt: 'He has one earbud in and zero respect.', tactics: [0, 1] },
-  { name: 'Dev & Jersey', taunt: 'The glasses see everything.', tactics: [1, 0, 2] },
-  { name: 'Dev & Curtains', taunt: 'They rehearsed comebacks at brunch.', tactics: [clapback, 1] },
-  { name: 'Dev & Fluffy', taunt: 'Snow day. Nobody is leaving this bus.', tactics: [glare, 0, 1] },
-  { name: 'Dev & Ginger', taunt: 'Six foot five of cover.', tactics: [2, huddle, 0] },
-  { name: 'Dev & Wavy', taunt: 'Slow claps you can feel.', tactics: [clapback, 2, huddle] },
-  { name: 'Dev & Fringe', taunt: 'Sunny out. Blinds down.', tactics: [glare, clapback, 0] },
-  { name: 'The Whole Back Row', taunt: 'Seven of them. One huddle.', tactics: [huddle, clapback, 2, glare] },
-  { name: 'Dev, Main Character', taunt: 'He thinks the music is for him.', tactics: [5, 0, 3, 1, 4, 2] },
-  { name: 'Dev, Final Form', taunt: 'Last line before Green Street.', tactics: everything.toReversed() },
+  { name: 'Dev, Unbothered', taunt: 'He has one earbud in and zero respect.', tactics: [0, 1], seconds: [] },
+  { name: 'Dev & Jersey', taunt: 'The glasses see everything.', tactics: [1, 0, 2], seconds: [1] },
+  { name: 'Dev & Curtains', taunt: 'They rehearsed comebacks at brunch.', tactics: [clapback, 1], seconds: [4] },
+  { name: 'Dev & Fluffy', taunt: 'Snow day. Nobody is leaving this bus.', tactics: [glare, 0, 1], seconds: [3] },
+  { name: 'Dev & Ginger', taunt: 'Six foot five of cover.', tactics: [2, huddle, 0], seconds: [2] },
+  { name: 'Dev & Wavy', taunt: 'Slow claps you can feel.', tactics: [clapback, 2, huddle], seconds: [5] },
+  { name: 'Dev & Fringe', taunt: 'Sunny out. Blinds down.', tactics: [glare, clapback, 0], seconds: [6] },
+  { name: 'The Whole Back Row', taunt: 'Seven of them. One huddle.', tactics: [huddle, clapback, 2, glare], seconds: [1, 2, 3, 4, 5, 6] },
+  { name: 'Dev, Main Character', taunt: 'He thinks the music is for him.', tactics: [5, 0, 3, 1, 4, 2], seconds: [1, 2] },
+  { name: 'Dev, Final Form', taunt: 'Last line before Green Street.', tactics: everything.toReversed(), seconds: [1, 2, 3, 4, 5, 6] },
 ]
 // The loudness each boss expects. Training, the lab and relics carry you past it.
 export const parDb = [70, 90, 105, 120, 140, 158, 176, 194, 212, 230]
