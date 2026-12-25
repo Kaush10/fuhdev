@@ -18,7 +18,7 @@ export const dice = (seed: number) => () => {
 // Reads the same match the player sees, a few frames late, and answers with the same inputs.
 export function rival(m: Match, self: Fighter, skill: Skill, random: () => number) {
   const input: Input = { move: 0, jump: false, guard: false, act: null }
-  let wait = 30,
+  let wait = skill.react,
     guardFor = 0,
     walkFor = 0
   const foe = m.fighters[1 - self.side]
@@ -26,11 +26,19 @@ export function rival(m: Match, self: Fighter, skill: Skill, random: () => numbe
   return () => {
     input.act = null
     input.jump = false
+    if (m.stage !== 'fight') {
+      guardFor = walkFor = 0
+      wait = skill.react
+      input.guard = false
+      input.move = 0
+      return input
+    }
+    if (m.freeze) return input
     if (guardFor > 0) guardFor--
     input.guard = guardFor > 0
     if (walkFor > 0) walkFor--
     else input.move = 0
-    if (m.stage !== 'fight' || !canAct(self)) {
+    if (!canAct(self)) {
       // Mash the second jab when the first one lands.
       if (self.pose === 'attack' && self.landed && self.move?.next && random() < skill.press) act('jab')
       return input

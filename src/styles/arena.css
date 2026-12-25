@@ -165,9 +165,9 @@
 #banner {
   position: absolute;
   left: 50%;
-  top: 38%;
+  top: 63%;
   color: #fff9de;
-  font: 400 clamp(64px, 11cqw, 172px) / 0.8 var(--led);
+  font: 400 clamp(54px, 8.5cqw, 144px) / 0.8 var(--led);
   text-align: center;
   text-shadow:
     0 6px var(--case),
@@ -184,6 +184,19 @@
 #stage #banner[data-tone='aura'] {
   top: 62%;
   color: #ff9af2;
+}
+#warning {
+  position: absolute;
+  top: calc(max(env(safe-area-inset-top), var(--pad)) + 132px);
+  left: 50%;
+  translate: -50%;
+  padding: 4px 10px 6px;
+  color: #fff6df;
+  background: #a92119;
+  border: 2px solid var(--stop);
+  box-shadow: 0 0 0 3px var(--case);
+  font: 400 clamp(18px, 3cqw, 34px)/1 var(--led);
+  white-space: nowrap;
 }
 #pause {
   position: absolute;
@@ -251,7 +264,7 @@
   display: grid;
   grid-template-areas: 'yell assist super' 'jab heavy super';
   grid-template-columns: repeat(3, 76px);
-  gap: 11px;
+  gap: 15px 11px;
 }
 #strikes-pad button {
   --lip: #1c348f;
@@ -282,12 +295,12 @@
 #strikes-pad [data-act='jab'] {
   --lip: #1f7a44;
   grid-area: jab;
-  background: #2fae62;
+  background: #19844a;
 }
 #strikes-pad [data-act='heavy'] {
   --lip: #96180f;
   grid-area: heavy;
-  background: var(--alarm);
+  background: #c93321;
 }
 #strikes-pad [data-act='yell'] {
   grid-area: yell;
@@ -295,7 +308,8 @@
 #strikes-pad [data-act='assist'] {
   --lip: #a86a10;
   grid-area: assist;
-  background: #f0a01c;
+  background: #ffb731;
+  color: var(--ink);
 }
 #strikes-pad [data-act='super'] {
   --lip: #3d1a5e;
@@ -304,10 +318,13 @@
   border-radius: 38px;
   background: #6d3aa0;
 }
-#strikes-pad .wait {
-  filter: saturate(0.25) brightness(0.7);
+#strikes-pad button.wait {
+  background: #46465b;
+  color: #eeeefa;
+  --lip: #27263c;
 }
-#strikes-pad .ready {
+#strikes-pad button.ready {
+  color: var(--ink);
   background: #ff5ae6;
   animation: charged 0.4s steps(2) infinite;
 }
@@ -409,23 +426,27 @@
   #pause {
     top: calc(max(env(safe-area-inset-top), var(--pad)) + 58px);
   }
+  #warning {
+    top: calc(max(env(safe-area-inset-top), var(--pad)) + 109px);
+  }
   .combo {
     top: 19%;
-    font-size: 22px;
+    font-size: min(5cqw, 22px);
   }
   .combo b {
     font-size: 72px;
   }
   #banner {
-    top: 34%;
-    font-size: clamp(50px, 17cqw, 110px);
+    top: 59%;
+    font-size: min(11cqw, 72px);
   }
   #stage #banner[data-tone='aura'] {
-    top: 54%;
+    top: 56%;
+    font-size: min(16cqw, 88px);
   }
   #strikes-pad {
     grid-template-columns: repeat(3, 62px);
-    gap: 10px 9px;
+    gap: 14px 9px;
   }
   #strikes-pad button {
     height: 62px;
@@ -456,19 +477,27 @@
   }
 }
 @container (max-width: 375px) {
+  #banner,
+  #stage #banner[data-tone='aura'] {
+    top: 56%;
+  }
+  [data-screen='fight'] #caption {
+    bottom: calc(max(env(safe-area-inset-bottom), var(--pad)) + 145px);
+    font-size: 17px;
+  }
   #strikes-pad {
     grid-template-columns: repeat(3, 52px);
-    gap: 9px 8px;
+    gap: 13px 8px;
   }
   #strikes-pad button {
-    height: 54px;
+    height: 52px;
   }
   #strikes-pad b {
     font-size: 18px;
   }
   #pad {
     width: 120px;
-    height: 120px;
+    height: 132px;
   }
   .corner .name {
     gap: 4px;

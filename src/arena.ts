@@ -42,6 +42,7 @@ export function createFight(stage: Stage, s: Ride, audio: Audio, leave: () => vo
   root.innerHTML = `
     <div id="versus">${side('you')}<strong id="clock"></strong>${side('foe')}</div>
     <div id="banner" hidden></div>
+    <div id="warning" hidden></div>
     <div class="combo you" hidden><b></b><span>Hit combo!</span></div>
     <div class="combo foe" hidden><b></b><span>Hit combo!</span></div>
     <button id="pause" class="key" aria-label="Pause">II</button>
@@ -50,6 +51,10 @@ export function createFight(stage: Stage, s: Ride, audio: Audio, leave: () => vo
     <div id="strikes-pad">${acts.map(([act, name, key]) => `<button data-act="${act}" aria-label="${name}"><b>${name}</b><small>${key}</small></button>`).join('')}</div>
     <div id="result" hidden></div>`
 
+  const warning = el('#warning')
+  const superButton = el('[data-act="super"]', root)
+  const assistButton = el('[data-act="assist"]', root)
+  const yellButton = el('[data-act="yell"]', root)
   const [you, foe] = ['you', 'foe'].map((who) => {
     const box = el('.corner.' + who, root)
     return {
@@ -101,8 +106,8 @@ export function createFight(stage: Stage, s: Ride, audio: Audio, leave: () => vo
   function hear(e: FightEvent) {
     const mine = 'side' in e && e.side === 0
     if (e.type === 'round') {
-      if (e.phase === 'unleashed') {
-        banner('FINAL ROUND', 1.7, 'hot')
+      if (e.phase === 'unleashed' && match.mode !== 'endless') {
+        banner(e.round > 3 ? 'OVERTIME' : 'FINAL ROUND', 1.7, 'hot')
         audio.say('announcer-final', 5)
       } else {
         banner(match.mode === 'endless' ? 'CHALLENGER ' + e.round : 'ROUND ' + e.round, 1.6)
@@ -192,8 +197,7 @@ export function createFight(stage: Stage, s: Ride, audio: Audio, leave: () => vo
     at = mode === 'finale' && !again ? 0 : arrival
     debt = slow = bannerFor = 0
     done = paused = false
-    held.clear()
-    pressed = null
+    release()
     show('#result', false)
     show('#banner', false)
     for (const bar of [you, foe]) bar.trail = 1
@@ -218,8 +222,8 @@ export function createFight(stage: Stage, s: Ride, audio: Audio, leave: () => vo
       const f = match.fighters[i]
       const life = f.health / f.max
       // The pale bar shows what the last string cost.
-      if (!f.stun && f.pose !== 'launched') bar.trail += (life - bar.trail) * 0.12
-      bar.trail = Math.max(bar.trail, life)
+      if (bar.trail - life < 0.001) bar.trail = life
+      else if (!f.stun && f.pose !== 'launched') bar.trail += (life - bar.trail) * 0.12
       bar.hp.style.transform = `scaleX(${life})`
       bar.ghost.style.transform = `scaleX(${bar.trail})`
       bar.hp.classList.toggle('low', life < 0.3)
@@ -239,10 +243,19 @@ export function createFight(stage: Stage, s: Ride, audio: Audio, leave: () => vo
       show(bar.combo, f.combo > 1)
       if (f.combo > 1) label(el('b', bar.combo), String(f.combo))
     })
+    const { dev, phase } = match
+    const winding = dev.move && dev.t < dev.move.startup ? dev.move.name : null
+    const partner = match.partners[1]
+    const tell = partner.live && partner.rider === 2 && partner.t < 18 ? 'GINGER SLAM!'
+      : winding === 'yell' ? 'CLAPBACK!'
+      : winding === 'heavy' ? (phase === 'unleashed' ? 'RUSH!' : 'BACKPACK!')
+      : ''
+    show(warning, !!tell)
+    label(warning, tell)
     label('#clock', String(Math.ceil(match.clock / 60)))
-    el('[data-act="super"]', root).classList.toggle('ready', match.you.meter >= fullMeter)
-    el('[data-act="assist"]', root).classList.toggle('wait', match.you.tagWait > 0)
-    el('[data-act="yell"]', root).classList.toggle('wait', match.you.yellWait > 0)
+    superButton.classList.toggle('ready', match.you.meter >= fullMeter)
+    assistButton.classList.toggle('wait', match.you.tagWait > 0)
+    yellButton.classList.toggle('wait', match.you.yellWait > 0)
   }
 
   /* Thumbs. The pad reads direction from its centre, so one thumb can slide between guard and roll. */
@@ -272,18 +285,23 @@ export function createFight(stage: Stage, s: Ride, audio: Audio, leave: () => vo
   pad.onpointermove = (e) => {
     if (pad.hasPointerCapture(e.pointerId)) steer(e)
   }
-  pad.onpointerup = pad.onpointercancel = lift
+  pad.onpointerup = pad.onpointercancel = pad.onlostpointercapture = lift
   for (const button of root.querySelectorAll<HTMLElement>('[data-act]')) {
     const act = button.dataset.act!
     button.onpointerdown = (e) => {
       e.preventDefault()
+      button.setPointerCapture(e.pointerId)
       down(act)
     }
-    button.onpointerup = button.onpointerleave = button.onpointercancel = () => up(act)
+    button.onpointerup = button.onlostpointercapture = button.onpointercancel = () => up(act)
   }
   function gamepad() {
     const stick = navigator.getGamepads().find((g) => g?.connected)
-    if (!stick) return
+    if (!stick) {
+      for (const name of padWas) up(name)
+      padWas.clear()
+      return
+    }
     const now = new Set<string>()
     stick.buttons.forEach((b, i) => {
       if (b.pressed && buttons[i]) now.add(buttons[i])
@@ -298,15 +316,21 @@ export function createFight(stage: Stage, s: Ride, audio: Audio, leave: () => vo
     for (const name of now) padWas.add(name)
   }
 
+  function release() {
+    held.clear()
+    lift()
+    hop = false
+    pressed = null
+  }
   function pause() {
     if (done || paused) return
     paused = true
-    held.clear()
+    release()
     const { name } = modes.find(({ mode }) => mode === match.mode)!
     modal({
       title: name,
       value: 'Paused',
-      body: 'A/D move, W jump, S guard. J jab, K heavy, L yell, U tag, Space super. Guard late for a Perfect Guard. Guard and move to roll.',
+      body: 'Pad up to jump, down to guard, down and sideways to roll. Guard just before impact for a Perfect Guard. A/D move, W jump, S guard. J jab, K heavy, L yell, U tag, Space super.',
       confirm: 'Keep fighting',
       accept: () => (paused = false),
       dismiss: () => (paused = false),
@@ -331,11 +355,11 @@ export function createFight(stage: Stage, s: Ride, audio: Audio, leave: () => vo
       else up(name)
       return true
     },
-    release: () => held.clear(),
+    release,
     frame(dt: number) {
       gamepad()
       audio.ambience('arena', 0)
-      if (paused) return arena.frame(0, match, at)
+      if (paused) return
       if (at < arrival) at += dt
       else {
         slow = Math.max(0, slow - dt)

@@ -30,7 +30,7 @@ export function loadout(s: Ride): Loadout {
 
 export function startMatch(s: Ride, mode: Mode, seed = Math.floor(Math.random() * 1e9)) {
   const tough = { spar: [90, 0.7], finale: [120, 1], versus: [120, 1], hard: [150, 1.3], endless: [70, 0.8] }[mode]
-  const grit = 1 + s.mastery * 0.25
+  const grit = mode === 'spar' ? 1 : 1 + Math.min(s.mastery, 2) * 0.25
   const match = createMatch(mode, loadout(s), tough[0] * grit, tough[1] * grit)
   const skill = skills[mode === 'spar' || mode === 'hard' ? mode : 'finale']
   return { match, think: rival(match, match.dev, skill, dice(seed)) }
