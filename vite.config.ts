@@ -6,8 +6,12 @@ export default defineConfig({
     modulePreload: false,
     rolldownOptions: {
       output: {
-        manualChunks(id) {
-          if (id.endsWith('/three/build/three.core.js')) return 'three'
+        codeSplitting: {
+          includeDependenciesRecursively: false,
+          groups: [
+            { name: 'three', test: /three\.core\.js$/ },
+            { name: 'renderer', test: /three\.module\.js$/ },
+          ],
         },
       },
     },

@@ -111,7 +111,7 @@ export function marquee(node: HTMLCanvasElement) {
 // A yell slams the meter to its full volume. Between yells it listens to the bus.
 export function meter(node: HTMLCanvasElement) {
   const c = node.getContext('2d')!
-  const range = 200
+  const range = 320
   const css = tierColors.map((color) => '#' + color.toString(16).padStart(6, '0'))
   const colors: string[] = []
   const notch: boolean[] = []

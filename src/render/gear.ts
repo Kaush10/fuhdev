@@ -36,7 +36,7 @@ export function earbuds(head: Group) {
   }
 }
 
-export function rig(item: Group) {
+export function viewfinder(item: Group) {
   const c = plate('0.5×', '#fffddc', '#0b244a', 5)
   panel(item, c, 0.344, 0.27, 0, 0.133, -0.014, true).rotation.y = Math.PI
   box(item, mint, 0, 0.103, 0.042, 0.39, 0.48, 0.035, true)

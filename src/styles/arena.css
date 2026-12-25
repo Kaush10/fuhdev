@@ -1,0 +1,518 @@
+/* Fight HUD: two health bars, a clock, and a cabinet's worth of buttons. */
+#arena {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+#versus {
+  position: absolute;
+  top: max(env(safe-area-inset-top), var(--pad));
+  left: var(--pad);
+  right: var(--pad);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+#clock {
+  min-width: 86px;
+  padding: 3px 9px 11px;
+  border-radius: 5px;
+  background: var(--glass);
+  color: var(--lamp);
+  font: 400 62px/0.8 var(--led);
+  text-align: center;
+  box-shadow:
+    inset 0 2px #4a2c22,
+    0 0 0 4px var(--case);
+}
+.corner {
+  display: flex;
+  gap: 9px;
+}
+.corner > div {
+  flex: 1;
+  min-width: 0;
+}
+.corner canvas {
+  flex: none;
+  width: 76px;
+  height: 76px;
+  background: #58b7e8;
+  box-shadow: 0 0 0 4px var(--case);
+}
+.foe,
+.foe .name {
+  flex-direction: row-reverse;
+}
+.foe canvas {
+  background: var(--alarm);
+  transform: scaleX(-1);
+}
+.corner .name {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  height: 25px;
+  font: 400 25px/1 var(--led);
+  text-shadow: var(--outline);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.corner .name b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.corner .name i {
+  flex: 1;
+  color: var(--stop);
+}
+.pips {
+  color: var(--stop);
+  font-size: 19px;
+  letter-spacing: 3px;
+}
+.life,
+.guard,
+.corner .aura {
+  position: relative;
+  overflow: hidden;
+  background: #4a1420;
+  box-shadow: 0 0 0 4px var(--case);
+}
+.life {
+  height: 24px;
+}
+.life i,
+.guard i,
+.corner .aura i {
+  position: absolute;
+  inset: 0;
+  transform-origin: right;
+}
+.foe :is(.life, .guard, .aura) i {
+  transform-origin: left;
+}
+.ghost {
+  background: #ffe0c2;
+}
+.hp {
+  background: linear-gradient(#ffe86a 0 38%, #f5b81e 38%);
+}
+.hp.low {
+  background: linear-gradient(#ff9a70 0 38%, var(--alarm) 38%);
+}
+.guard {
+  width: 72%;
+  height: 7px;
+  margin: 4px 0 0 auto;
+  background: #1b2348;
+}
+.guard i {
+  background: #7fe3ff;
+}
+.corner .aura {
+  width: 72%;
+  height: 17px;
+  margin: 4px 0 0 auto;
+  background: #2a1a4a;
+}
+.foe :is(.guard, .aura) {
+  margin-left: 0;
+}
+.corner .aura i {
+  background:
+    repeating-linear-gradient(90deg, #0000 0 calc(33.33% - 3px), var(--case) 0 33.33%),
+    linear-gradient(#ff9af2 0 40%, #d940c8 40%);
+}
+.corner .aura b {
+  position: absolute;
+  inset: 0 7px;
+  font: 400 19px/0.8 var(--led);
+  text-align: right;
+  text-shadow: var(--outline);
+}
+.foe .aura b {
+  text-align: left;
+}
+.combo {
+  position: absolute;
+  top: 27%;
+  left: calc(var(--pad) + 10px);
+  color: var(--stop);
+  font: 400 30px/0.9 var(--led);
+  text-align: center;
+  text-shadow:
+    0 3px var(--case),
+    3px 0 var(--case),
+    -3px 0 var(--case),
+    0 -3px var(--case);
+  text-transform: uppercase;
+  rotate: -5deg;
+}
+.combo b {
+  display: block;
+  font-size: 104px;
+  line-height: 0.68;
+}
+.combo.foe {
+  left: auto;
+  right: calc(var(--pad) + 10px);
+  color: #ff9a70;
+  rotate: 5deg;
+}
+#banner {
+  position: absolute;
+  left: 50%;
+  top: 38%;
+  color: #fff9de;
+  font: 400 clamp(64px, 11cqw, 172px) / 0.8 var(--led);
+  text-align: center;
+  text-shadow:
+    0 6px var(--case),
+    5px 0 var(--case),
+    -5px 0 var(--case),
+    0 -5px var(--case);
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+}
+#banner[data-tone='hot'] {
+  color: var(--stop);
+}
+/* Low, so the wind-up keeps its face. */
+#stage #banner[data-tone='aura'] {
+  top: 62%;
+  color: #ff9af2;
+}
+#pause {
+  position: absolute;
+  top: calc(max(env(safe-area-inset-top), var(--pad)) + 76px);
+  left: 50%;
+  translate: -50%;
+  pointer-events: auto;
+}
+#hurry {
+  position: absolute;
+  top: max(env(safe-area-inset-top), var(--pad));
+  right: var(--pad);
+  pointer-events: auto;
+}
+/* Nobody needs a health bar while they are still getting off the bus. */
+.arriving :is(#versus, #pause, #pad, #strikes-pad),
+#arena:not(.arriving) #hurry {
+  display: none;
+}
+#pad,
+#strikes-pad {
+  position: absolute;
+  bottom: max(env(safe-area-inset-bottom), var(--pad));
+  pointer-events: auto;
+  touch-action: none;
+}
+#pad {
+  left: var(--pad);
+  display: grid;
+  grid-template: '. up .' 1fr 'left . right' 1fr '. down .' 1fr / 1fr 1fr 1fr;
+  width: 162px;
+  height: 162px;
+}
+#pad::before {
+  content: '';
+  grid-area: 2 / 2;
+  background: #222a56;
+}
+#pad i {
+  display: grid;
+  place-content: center;
+  background: #222a56;
+  color: #b9c2ee;
+  font-size: 21px;
+  box-shadow: 0 0 0 4px var(--case);
+}
+#pad [data-dir='jump'] {
+  grid-area: up;
+}
+#pad [data-dir='left'] {
+  grid-area: left;
+}
+#pad [data-dir='right'] {
+  grid-area: right;
+}
+#pad [data-dir='guard'] {
+  grid-area: down;
+}
+#pad .on {
+  background: var(--stop);
+  color: var(--ink);
+}
+#strikes-pad {
+  right: var(--pad);
+  display: grid;
+  grid-template-areas: 'yell assist super' 'jab heavy super';
+  grid-template-columns: repeat(3, 76px);
+  gap: 11px;
+}
+#strikes-pad button {
+  --lip: #1c348f;
+  display: grid;
+  place-content: center;
+  height: 76px;
+  border-radius: 50%;
+  background: #3461ee;
+  text-align: center;
+  touch-action: none;
+  box-shadow:
+    inset 0 4px #ffffff66,
+    0 5px var(--lip),
+    0 0 0 4px var(--case),
+    0 5px 0 4px var(--case);
+}
+#strikes-pad button:active {
+  translate: 0 4px;
+}
+#strikes-pad b {
+  font: 400 24px/0.8 var(--led);
+}
+#strikes-pad small {
+  font-size: 14px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+#strikes-pad [data-act='jab'] {
+  --lip: #1f7a44;
+  grid-area: jab;
+  background: #2fae62;
+}
+#strikes-pad [data-act='heavy'] {
+  --lip: #96180f;
+  grid-area: heavy;
+  background: var(--alarm);
+}
+#strikes-pad [data-act='yell'] {
+  grid-area: yell;
+}
+#strikes-pad [data-act='assist'] {
+  --lip: #a86a10;
+  grid-area: assist;
+  background: #f0a01c;
+}
+#strikes-pad [data-act='super'] {
+  --lip: #3d1a5e;
+  grid-area: super;
+  height: auto;
+  border-radius: 38px;
+  background: #6d3aa0;
+}
+#strikes-pad .wait {
+  filter: saturate(0.25) brightness(0.7);
+}
+#strikes-pad .ready {
+  background: #ff5ae6;
+  animation: charged 0.4s steps(2) infinite;
+}
+@keyframes charged {
+  to {
+    filter: brightness(1.35);
+  }
+}
+[data-screen='fight'] #caption {
+  bottom: calc(max(env(safe-area-inset-bottom), var(--pad)) + 4px);
+  max-width: min(560px, calc(100% - 520px));
+}
+#result {
+  position: absolute;
+  left: 68%;
+  top: 54%;
+  width: min(620px, calc(100% - 2 * var(--pad)));
+  max-height: calc(100% - 2 * var(--pad));
+  padding: 22px 26px 28px;
+  transform: translate(-50%, -50%);
+  overflow: auto;
+  background: var(--paper);
+  color: var(--ink);
+  border-top: 14px solid #ffc72c;
+  box-shadow: 0 0 0 6px var(--case);
+  pointer-events: auto;
+  animation: rise 0.24s var(--snap);
+  z-index: 5;
+}
+#result h2 {
+  font: 400 58px/0.85 var(--led);
+}
+#result .crown {
+  margin-top: 14px;
+  padding: 10px 14px 12px;
+  background: #ffc72c;
+  font-size: 18px;
+}
+#result .crown b {
+  display: block;
+  font: 400 32px/1 var(--led);
+}
+#result dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px 26px;
+  margin-top: 16px;
+}
+#result dl div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  border-bottom: 2px dotted var(--faded);
+  font-size: 17px;
+}
+#result dd {
+  font: 400 27px/1 var(--led);
+}
+#result .choices {
+  gap: 20px;
+  margin: 24px 4px 0;
+}
+#result .key {
+  height: 52px;
+  color: #fff;
+}
+/* The verdict clears the cabinet. */
+#arena:has(#result:not([hidden])) :is(#pad, #strikes-pad, #pause, .combo, #banner) {
+  display: none;
+}
+
+@container (max-width: 860px) or (aspect-ratio < 1) {
+  #versus {
+    gap: 8px;
+  }
+  #clock {
+    min-width: 54px;
+    padding: 2px 5px 8px;
+    font-size: 40px;
+  }
+  .corner canvas {
+    display: none;
+  }
+  .corner .name {
+    height: 21px;
+    font-size: 19px;
+  }
+  .pips {
+    font-size: 14px;
+    letter-spacing: 1px;
+  }
+  .life {
+    height: 20px;
+  }
+  .guard,
+  .corner .aura {
+    width: 88%;
+  }
+  #pause {
+    top: calc(max(env(safe-area-inset-top), var(--pad)) + 58px);
+  }
+  .combo {
+    top: 19%;
+    font-size: 22px;
+  }
+  .combo b {
+    font-size: 72px;
+  }
+  #banner {
+    top: 34%;
+    font-size: clamp(50px, 17cqw, 110px);
+  }
+  #stage #banner[data-tone='aura'] {
+    top: 54%;
+  }
+  #strikes-pad {
+    grid-template-columns: repeat(3, 62px);
+    gap: 10px 9px;
+  }
+  #strikes-pad button {
+    height: 62px;
+  }
+  #strikes-pad b {
+    font-size: 21px;
+  }
+  #strikes-pad small {
+    display: none;
+  }
+  #pad {
+    width: 142px;
+    height: 142px;
+  }
+  [data-screen='fight'] #caption {
+    bottom: calc(max(env(safe-area-inset-bottom), var(--pad)) + 160px);
+    max-width: calc(100% - 2 * var(--pad));
+  }
+  #result {
+    top: auto;
+    bottom: calc(var(--pad) + 6px);
+    left: 50%;
+    padding: 16px 16px 20px;
+    transform: translateX(-50%);
+  }
+  #result h2 {
+    font-size: 44px;
+  }
+}
+@container (max-width: 375px) {
+  #strikes-pad {
+    grid-template-columns: repeat(3, 52px);
+    gap: 9px 8px;
+  }
+  #strikes-pad button {
+    height: 54px;
+  }
+  #strikes-pad b {
+    font-size: 18px;
+  }
+  #pad {
+    width: 120px;
+    height: 120px;
+  }
+  .corner .name {
+    gap: 4px;
+    font-size: 15px;
+  }
+  .corner .name i {
+    display: none;
+  }
+  .pips {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+  #result dl {
+    gap: 3px 14px;
+    margin-top: 10px;
+  }
+  #result dl div {
+    font-size: 14px;
+  }
+  #result dd {
+    font-size: 21px;
+  }
+  #result .choices {
+    gap: 12px;
+    margin-top: 16px;
+  }
+  #result .choices button {
+    padding-inline: 12px;
+  }
+}
+@container (max-height: 560px) and (min-width: 561px) {
+  #pad {
+    width: 132px;
+    height: 132px;
+  }
+  #strikes-pad {
+    grid-template-columns: repeat(3, 58px);
+    gap: 9px;
+  }
+  #strikes-pad button {
+    height: 58px;
+  }
+  [data-screen='fight'] #caption {
+    bottom: 8px;
+    max-width: calc(100% - 390px);
+  }
+}

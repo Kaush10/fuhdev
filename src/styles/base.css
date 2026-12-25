@@ -1,0 +1,378 @@
+@import '@fontsource/jersey-10/latin-400.css';
+@import '@fontsource/barlow-condensed/latin-600.css';
+@import '@fontsource/barlow-condensed/latin-700.css';
+
+/* Three materials: lamps behind glass for what the bus says, paper for what a rider holds,
+   and enamel for anything you press. Paper takes its tint from the current line. */
+:root {
+  --route: #ff8648;
+  --paper: color-mix(in srgb, var(--route) 15%, #fdf6e3);
+  --crease: color-mix(in srgb, var(--route) 34%, #e6d6b4);
+  --ink: #161c42;
+  --faded: #525779;
+  --glass: #150b09;
+  --lamp: #ffb52b;
+  --case: #0a0d20;
+  --enamel: #27327a;
+  --stop: #ffd32b;
+  --stop-lip: #d98312;
+  --alarm: #e8402c;
+  --go: #6dffb0;
+  --led: 'Jersey 10', monospace;
+  --pad: clamp(12px, 1.7vw, 26px);
+  --snap: cubic-bezier(0.2, 0.9, 0.3, 1.25);
+  --outline: 0 2px var(--case), 2px 0 var(--case), -2px 0 var(--case), 0 -2px var(--case);
+  --bolt: polygon(42% 0, 88% 0, 64% 36%, 100% 36%, 28% 100%, 42% 56%, 6% 56%);
+  --star: polygon(50% 0, 64% 34%, 100% 36%, 72% 60%, 82% 100%, 50% 77%, 18% 100%, 28% 60%, 0 36%, 36% 34%);
+  --pass: polygon(0 14%, 100% 14%, 100% 38%, 84% 38%, 84% 62%, 100% 62%, 100% 86%, 0 86%, 0 62%, 16% 62%, 16% 38%, 0 38%);
+  font:
+    600 16px/1.2 'Barlow Condensed',
+    sans-serif;
+  font-synthesis: none;
+  color: #fff6df;
+  background: var(--case);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+* {
+  box-sizing: border-box;
+}
+body,
+h1,
+h2,
+h3,
+h4,
+p,
+dl,
+dd,
+ul,
+ol,
+blockquote {
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  list-style: none;
+}
+b,
+strong,
+em,
+i {
+  font-weight: inherit;
+  font-style: normal;
+}
+[hidden] {
+  display: none !important;
+}
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 0;
+  touch-action: manipulation;
+}
+button:disabled {
+  cursor: default;
+}
+:focus-visible {
+  outline: 3px solid #6ffbff;
+  outline-offset: 2px;
+}
+svg {
+  fill: currentColor;
+  display: block;
+}
+canvas {
+  image-rendering: pixelated;
+}
+body {
+  height: 100dvh;
+  overflow: hidden;
+}
+#stage {
+  position: relative;
+  height: 100%;
+  isolation: isolate;
+  container-type: size;
+  overflow: hidden;
+}
+#bus,
+#comic {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+#bus {
+  cursor: pointer;
+}
+#comic {
+  pointer-events: none;
+}
+[data-screen='fight'] #comic {
+  display: none;
+}
+.bolt {
+  display: inline-block;
+  width: 0.62em;
+  height: 0.86em;
+  background: currentColor;
+  clip-path: var(--bolt);
+}
+
+/* Enamel caps */
+.cap {
+  position: relative;
+  padding: 0.5em 0.9em 0.46em;
+  border-radius: 6px;
+  background: linear-gradient(#ffe25a 0 48%, var(--stop) 48%);
+  color: var(--ink);
+  font: 400 30px/1 var(--led);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  box-shadow:
+    inset 0 3px #fff3a6,
+    0 6px var(--stop-lip),
+    0 0 0 4px var(--case),
+    0 6px 0 4px var(--case),
+    0 10px 0 4px #0a0d2066;
+}
+.cap:hover:enabled {
+  background: linear-gradient(#ffec85 0 48%, #ffdc4a 48%);
+}
+.cap:active:enabled,
+.cap.down {
+  transform: translateY(5px);
+  box-shadow:
+    inset 0 3px #ffe98a,
+    0 1px var(--stop-lip),
+    0 0 0 4px var(--case),
+    0 1px 0 4px var(--case),
+    0 5px 0 4px #0a0d2066;
+}
+
+/* Rubber keys */
+.key {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  min-width: 44px;
+  padding: 0 11px 2px;
+  border-radius: 5px;
+  background: #222a56;
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow:
+    inset 0 2px #48539a,
+    inset 0 -4px #161b3c,
+    0 0 0 3px var(--case);
+}
+.key:hover {
+  background: #323d7a;
+}
+.key:active {
+  translate: 0 2px;
+  box-shadow:
+    inset 0 2px #161b3c,
+    0 0 0 3px var(--case);
+}
+
+/* Subtitles. Each screen says where they sit. */
+#caption {
+  position: absolute;
+  z-index: 11;
+  left: 50%;
+  bottom: calc(max(env(safe-area-inset-bottom), var(--pad)) + 6px);
+  width: max-content;
+  max-width: min(620px, calc(100% - 2 * var(--pad)));
+  padding: 5px 14px 7px 6px;
+  translate: -50%;
+  background: #0a0d20e6;
+  font-size: 21px;
+  line-height: 1.12;
+  text-wrap: balance;
+  pointer-events: none;
+}
+#caption b {
+  margin-right: 9px;
+  padding: 0 7px 2px;
+  background: var(--stop);
+  color: var(--ink);
+  font: 400 22px/1 var(--led);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+/* Transfer slips for every question the game asks */
+dialog {
+  --notch: repeating-linear-gradient(#0000 0 6px, var(--paper) 6px 14px);
+  --paper: color-mix(in srgb, var(--route) 15%, #fdf6e3);
+  width: min(430px, 92vw);
+  max-height: 96dvh;
+  padding: 0 8px;
+  border: 0;
+  overflow: visible;
+  color: var(--ink);
+  text-align: center;
+  background:
+    var(--notch) 0 4px / 8px 100% no-repeat,
+    var(--notch) 100% 4px / 8px 100% no-repeat,
+    linear-gradient(var(--paper) 0 0) 8px 0 / calc(100% - 16px) 100% no-repeat;
+}
+dialog[open] {
+  animation: slip 0.24s var(--snap);
+}
+dialog::backdrop {
+  background: #0a0d20b8;
+}
+#dialog-title {
+  padding: 9px 16px 11px;
+  background: var(--route);
+  font: 400 26px/1 var(--led);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+dialog strong {
+  display: block;
+  margin: 20px 20px 8px;
+  font: 400 52px/0.86 var(--led);
+  text-wrap: balance;
+}
+dialog p {
+  margin: 0 26px 20px;
+  font-size: 19px;
+  text-wrap: balance;
+}
+dialog textarea {
+  display: block;
+  width: calc(100% - 44px);
+  margin: 0 22px 20px;
+  padding: 10px;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: #fff;
+  color: var(--ink);
+  font: 600 16px 'Barlow Condensed';
+  user-select: text;
+  -webkit-user-select: text;
+  resize: vertical;
+}
+.stub {
+  padding: 24px 20px 12px;
+  background: repeating-linear-gradient(90deg, #0000 0 6px, var(--ink) 6px 14px) 0 0 / 100% 2px no-repeat;
+}
+#confirm {
+  min-width: 62%;
+  font-size: 34px;
+}
+#cancel {
+  display: block;
+  min-height: 44px;
+  margin: 18px auto 0;
+  padding: 0 16px;
+  font-size: 18px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.stub:has(#cancel[hidden]) {
+  padding-bottom: 28px;
+}
+
+/* Bus doors */
+#doors {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  overflow: hidden;
+}
+#doors > i {
+  --pane: color-mix(in srgb, var(--route) 30%, #18204a);
+  position: absolute;
+  inset: 0 50% 0 0;
+  border: solid #2b3566;
+  border-width: 5vh 3vw;
+  background:
+    linear-gradient(118deg, #0000 38%, #ffffff1c 38% 46%, #0000 46% 52%, #ffffff12 52% 56%, #0000 56%),
+    linear-gradient(var(--pane) 0 57%, #2b3566 57% 63%, var(--pane) 63%);
+  box-shadow:
+    inset 0 0 0 6px var(--case),
+    inset -4px 0 0 8px #39468a;
+}
+#doors > i::after {
+  content: '';
+  position: absolute;
+  inset: -5vh -3vw -5vh auto;
+  width: 16px;
+  background: repeating-linear-gradient(135deg, var(--stop) 0 14px, var(--case) 14px 28px);
+}
+#doors > i:nth-child(2) {
+  inset: 0 0 0 50%;
+}
+#doors > i:nth-child(2)::after {
+  inset: -5vh auto -5vh -3vw;
+}
+#doors > div {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: min(880px, 92vw);
+  padding: 12px;
+  transform: translate(-50%, -50%);
+  background: var(--glass);
+  box-shadow:
+    inset 0 2px #4a2c22,
+    0 0 0 6px var(--case),
+    0 0 0 12px var(--stop);
+  animation: rise 0.2s 0.12s var(--snap) backwards;
+}
+#doors.opening > div {
+  animation: leave 0.16s ease-in forwards;
+}
+#doors canvas {
+  display: block;
+  width: 100%;
+  height: 55px;
+}
+@media (max-width: 850px) {
+  #doors canvas {
+    height: 33px;
+  }
+}
+
+@keyframes slip {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+}
+@keyframes rise {
+  from {
+    transform: translate(-50%, -40%);
+    opacity: 0;
+  }
+}
+@keyframes leave {
+  to {
+    opacity: 0;
+    transform: translate(-50%, -80%);
+  }
+}
+.calm,
+.calm * {
+  &,
+  &::before,
+  &::after {
+    animation-duration: 0.01s !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+.calm #burst b {
+  animation-duration: 0.35s !important;
+}

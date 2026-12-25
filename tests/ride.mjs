@@ -1,619 +1,866 @@
 import assert from 'node:assert/strict'
-import { mkdir, readFile, writeFile, stat } from 'node:fs/promises'
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { chromium, webkit } from 'playwright'
 import { preview } from 'vite'
 
-const directory = '/tmp/fuhdev-v7-qa'
+// npm run qa -- [engine] [scenario]
+const [onlyEngine, onlyScenario] = process.argv.slice(2)
+const directory = '/tmp/fuhdev-v2-qa'
 await mkdir(directory, { recursive: true })
-const previewServer = await preview({ preview: { host: '127.0.0.1', port: 0 } })
-const url = previewServer.resolvedUrls.local[0]
-const desktop = { width: 1440, height: 900 }
-const phone = { width: 390, height: 844 }
-const compact = { width: 320, height: 568 }
+const server = await preview({ preview: { host: '127.0.0.1', port: 0 } })
+const url = server.resolvedUrls.local[0]
+const sizes = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 }, compact: { width: 320, height: 568 } }
 const key = 'fuhdev.ride.v1'
+const clips = JSON.parse(await readFile(new URL('./fixtures/clips.json', import.meta.url), 'utf8'))
 
-async function ride(engine) {
-  const name = engine.name()
-  const browser = await engine.launch(name === 'chromium' ? { channel: 'chromium' } : {})
-  const page = await browser.newPage({ viewport: desktop, deviceScaleFactor: 2 })
-  const errors = []
-  const results = {}
-  page.setDefaultTimeout(8000)
-  page.on('pageerror', (e) => {
-    errors.push(e.message)
-    console.log('Page error', e.name)
-  })
-  page.on('console', (m) => {
-    if (m.type() === 'error' || /WebGL.*(invalid|error|failed)/i.test(m.text())) errors.push(m.text())
-    if (['error', 'warning'].includes(m.type()))
-      console.log(name, m.type(), m.text().split('data:')[0].slice(0, 140))
-  })
-  const checkGL = () =>
-    page.evaluate(() => {
-      const gl = document.querySelector('#bus').getContext('webgl2')
-      if (gl.getError() !== gl.NO_ERROR) throw Error('WebGL error')
+// Runs inside the page: remembers every sound that starts, and plays the game the way a person would.
+function passenger() {
+  window.cues = []
+  const start = AudioBufferSourceNode.prototype.start
+  AudioBufferSourceNode.prototype.start = function (...args) {
+    window.cues.push({ seconds: this.buffer.duration, rate: this.playbackRate.value, loop: this.loop })
+    return start.apply(this, args)
+  }
+  const $ = (selector) => document.querySelector(selector)
+  const key = (type, code) => window.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true, cancelable: true }))
+  const tap = (code, ms = 34) => {
+    key('keydown', code)
+    setTimeout(() => key('keyup', code), ms)
+  }
+  window.mega = () => {
+    key('keydown', 'Space')
+    requestAnimationFrame(function step() {
+      if ($('#lungs').hidden || $('#lungs span').textContent !== 'RELEASE!') return requestAnimationFrame(step)
+      key('keyup', 'Space')
     })
-  const benchmark = async (view) => {
-    await page.waitForTimeout(1300)
-    results[view] = await page.evaluate(
+  }
+  // Taps on the first frame an element picks up a class. A round trip to the test would miss the window.
+  window.tapOn = (selector, name) =>
+    new Promise((done) => {
+      let was = true
+      requestAnimationFrame(function step() {
+        const is = $(selector).classList.contains(name)
+        if (was || !is) {
+          was = is
+          return requestAnimationFrame(step)
+        }
+        tap('Space')
+        setTimeout(() => done($('#burst b:last-child').textContent), 60)
+      })
+    })
+  let bot = 0
+  window.rest = () => {
+    bot++
+    for (const code of ['Space', 'KeyD', 'KeyS']) key('keyup', code)
+  }
+  // Yells once per lit beat, holds a mega against AirPods, and waits out a clapback.
+  window.yellOnBeat = () => {
+    const mine = ++bot
+    let lit = false,
+      holding = false,
+      answered = false
+    requestAnimationFrame(function step() {
+      if (mine !== bot) return
+      requestAnimationFrame(step)
+      const beat = $('#yell').classList.contains('beat')
+      const rising = beat && !lit
+      lit = beat
+      // A slip in the way swallows the breath he was holding.
+      if ($('dialog').open) {
+        if (holding) key('keyup', 'Space')
+        holding = false
+        return
+      }
+      if (holding) {
+        if ($('#lungs').hidden || $('#lungs span').textContent === 'LUNG OVERCHARGE') return
+        key('keyup', 'Space')
+        holding = false
+        return
+      }
+      if (!$('#event').hidden && $('#event').dataset.bonus === '2') return
+      const move = $('#tactic').hidden ? -1 : Number($('#tactic').dataset.move)
+      if (move === 5 && $('#tactic').dataset.phase !== 'open') return
+      if (move === 0) {
+        key('keydown', 'Space')
+        holding = true
+      } else if (move === 2) {
+        // Ginger only moves for a 3× echo, so follow the ring instead of the beat.
+        const ready = $('#echo').classList.contains('ready')
+        if ($('#echo').hidden ? rising : ready && !answered) tap('Space')
+        answered = ready
+      } else if (rising || (move === 5 && !lit)) tap('Space')
+    })
+  }
+  // Walks in, strings hits together, guards now and then, and spends meter when told to.
+  window.brawl = (spend = true) => {
+    const mine = ++bot
+    const plan = ['KeyJ', 'KeyJ', 'KeyJ', 'KeyK', 'KeyJ', 'KeyJ', 'KeyK', 'KeyL', 'KeyJ', 'KeyJ', 'KeyJ', 'KeyU']
+    let frame = 0
+    key('keydown', 'KeyD')
+    requestAnimationFrame(function step() {
+      if (mine !== bot) return
+      requestAnimationFrame(step)
+      if (frame++ % 7) return
+      const beat = Math.floor(frame / 7)
+      if (beat % 29 === 20) {
+        key('keyup', 'KeyD')
+        tap('KeyS', 260)
+        setTimeout(() => mine === bot && key('keydown', 'KeyD'), 300)
+      } else if (spend && $('[data-act=super]').classList.contains('ready')) tap('Space')
+      else tap(plan[beat % plan.length])
+    })
+  }
+}
+
+async function board(browser, engine) {
+  const page = await browser.newPage({ viewport: sizes.desktop, deviceScaleFactor: 2 })
+  const errors = []
+  page.setDefaultTimeout(9000)
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && errors.push(m.text().slice(0, 300)))
+  page.on('response', (r) => r.status() >= 400 && errors.push(r.status() + ' ' + r.url()))
+  await page.addInitScript(passenger)
+  await page.goto(url)
+  await page.waitForFunction(() => document.querySelector('#db').textContent === '32')
+  const rider = {
+    page,
+    errors,
+    size: (name) => page.setViewportSize(sizes[name]),
+    wait: (ms) => page.waitForTimeout(ms),
+    click: (selector) => page.locator(selector).click(),
+    press: (k) => page.keyboard.press(k),
+    text: (selector) => page.locator(selector).innerText(),
+    // Looks every frame, because some of these are on screen for a third of a second.
+    see: (selector, text = '', timeout = 15000) =>
+      page
+        .waitForFunction(([selector, text]) => [...document.querySelectorAll(selector)].some((node) => node.checkVisibility() && node.textContent.includes(text)), [selector, text], { timeout })
+        .catch(() => assert.fail(`never saw ${selector} ${text}`)),
+    gone: (selector) => page.locator(selector).waitFor({ state: 'hidden', timeout: 15000 }),
+    state: (k = key) => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), k),
+    async heard(name) {
+      await page.waitForFunction((seconds) => window.cues.some((cue) => Math.abs(cue.seconds - seconds) < 0.06), clips[name], { timeout: 6000 }).catch(() => assert.fail('never heard ' + name))
+    },
+    async store(value) {
+      // Leaving the page saves the running ride, so swap the save in from a page that has none.
+      await page.reload()
+      await page.evaluate(([k, value]) => localStorage.setItem(k, value), [key, value])
+      await page.reload()
+      await page.waitForFunction(() => document.querySelector('#db').textContent)
+    },
+    // Starts from a brand-new save with a few fields changed.
+    async seed(patch = {}, away = 0, hop = true) {
+      const { fresh } = rider
+      const save = { ...fresh, intro: true, ...patch, saved: Date.now() - away }
+      for (const [name, list] of Object.entries(patch)) if (Array.isArray(list)) save[name] = fresh[name].map((n, i) => list[i] ?? n)
+      await rider.store(JSON.stringify(save))
+      if (hop) await rider.click('#hop')
+    },
+    async shot(label) {
+      await page.evaluate(() => document.fonts.ready)
+      const wrong = await page.evaluate(() => {
+        const gl = document.querySelector('#bus').getContext('webgl2')
+        if (gl?.getError()) return 'WebGL error'
+        const boxes = [
+          ...document.querySelectorAll(
+            '#line,.plate,footer>button,#view,#yell,#tactic,#gate,#run,#strikes,#echo,#lungs,#award,#toast,#buff,#prize,#caption,#event[data-bonus="2"],h1,#menu,#skip,#answer,.corner,#clock,#pause,#pad,#strikes-pad>button,.combo,#hurry,#result,#bar>*,#hub nav button',
+          ),
+        ]
+          .filter((node) => node.checkVisibility())
+          .map((node) => ({ node, name: node.id || node.dataset.act || node.dataset.tab || node.className || node.localName, box: node.getBoundingClientRect() }))
+          .filter(({ box }) => box.width > 1)
+        for (const { node, name, box: a } of boxes) {
+          if (a.left < -1 || a.top < -1 || a.right > innerWidth + 1 || a.bottom > innerHeight + 1) return name + ' clipped'
+          for (const { node: other, name: second, box: b } of boxes)
+            if (node !== other && !node.contains(other) && !other.contains(node) && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1)
+              return name + ' overlaps ' + second
+        }
+        const panel = document.querySelector('#panel')
+        if (!panel.checkVisibility()) return
+        if (panel.scrollWidth > panel.clientWidth + 1) return 'hub panel scrolls sideways'
+        const items = [...panel.querySelectorAll('button,.ticket,.slot,.facts,.pads,li,canvas')].filter((node) => !node.closest('.detail') && node.checkVisibility())
+        const rects = items.map((node) => node.getBoundingClientRect())
+        for (let i = 0; i < items.length; i++) {
+          if (items[i].scrollWidth > items[i].clientWidth + 2) return 'text spills out of ' + items[i].textContent.trim().slice(0, 30)
+          for (let j = i + 1; j < items.length; j++) {
+            const [a, b] = [rects[i], rects[j]]
+            if (!items[i].contains(items[j]) && a.left < b.right - 3 && b.left < a.right - 3 && a.top < b.bottom - 3 && b.top < a.bottom - 3)
+              return items[i].textContent.trim().slice(0, 24) + ' overlaps ' + items[j].textContent.trim().slice(0, 24)
+          }
+        }
+      })
+      await page.screenshot({ path: `${directory}/${engine}-${label}@2x.png`, timeout: 15000 })
+      assert.equal(wrong, undefined, label + ': ' + wrong)
+    },
+    async tab(id, view) {
+      await rider.click(`#hub nav [data-tab="${id}"]`)
+      if (view !== undefined) await rider.click(`#panel [data-do="view"][data-arg="${view}"]`)
+    },
+  }
+  await rider.click('#hop')
+  await rider.click('#skip')
+  await rider.see('#yell')
+  rider.fresh = await rider.state()
+  return rider
+}
+
+const strong = {
+  route: 9, beaten: true, earned: 9e25, aura: 1e26, total: 1e27, peak: 320, yells: 5000,
+  owned: Array(16).fill(30), tuned: Array(16).fill(2), boosts: Array(9).fill(true), crew: Array(4).fill(10),
+  props: Array(6).fill(true), loadout: [0, 1, 3, 5], stars: Array(10).fill(2), tree: Array(24).fill(true), cred: 500, clout: 5000,
+}
+const middle = {
+  route: 2, aura: 3e8, earned: 2e11, total: 5e12, owned: [22, 31, 28, 18, 14, 9, 6, 3, 1], tuned: [2, 3, 2, 1, 1], boosts: [true, true, true],
+  cred: 80, clout: 210, crew: [4, 3, 2, 1], props: [true, true, true], loadout: [0, 1, 2], stars: [3, 2], relics: [true], tree: [true, true], peak: 132,
+  yells: 900, megas: 44, crashes: 9, parries: 6, sneaks: 3, counters: 63, stamps: 1023, income: [2e12, 2.4e12, 4e11, 2e11],
+}
+
+const starter = [6, 6, 5, 4, 3, 2, 1]
+
+// Each runs in its own browser tab. A second argument means one tab per variant.
+const everySize = Object.keys(sizes)
+const variants = { intro: everySize, hub: everySize, driver: everySize, sparring: everySize, cameras: ['phone', 'compact'], arcade: ['hard', 'endless'] }
+const scenarios = {
+  async intro(r, size) {
+    await r.size(size)
+    await r.store(JSON.stringify({ ...r.fresh, intro: false }))
+    await r.wait(500)
+    await r.shot('title-' + size)
+    await r.click('#hop')
+    await r.see('#pow')
+    await r.heard('dev-intro-middleschool')
+    await r.see('#caption', 'Go back to middle school')
+    await r.wait(500)
+    await r.shot('intro-shout-' + size)
+    await r.heard('sfx-crowd-laugh')
+    await r.gone('#pow')
+    await r.wait(700)
+    await r.shot('intro-stunned-' + size)
+    await r.see('#answer')
+    await r.wait(250)
+    await r.shot('intro-answer-' + size)
+    if (size === 'desktop') await r.press('Space')
+    else await r.click('#answer')
+    await r.see('#burst .first', 'FUH YOU DAVE!')
+    await r.heard('crew0')
+    await r.see('#yell')
+    await r.wait(700)
+    await r.shot('intro-handoff-' + size)
+    const saved = await r.state()
+    assert.equal(saved.intro, true)
+  },
+
+  async replay(r) {
+    await r.press('Space')
+    await r.press('m')
+    await r.tab('setup')
+    await r.click('[data-do="intro"]')
+    await r.see('#pow')
+    await r.press('Escape')
+    await r.see('#yell')
+    await r.press('m')
+    await r.tab('setup')
+    await r.click('[data-do="home"]')
+    await r.see('#departures')
+    assert.equal(await r.text('#hop'), 'CONTINUE RIDE')
+    assert.equal(await r.page.locator('#departures button').count(), 6)
+    // New Ride takes the next empty seat, so the first ride is still there afterwards.
+    await r.click('[data-go="new"]')
+    await r.see('#skip')
+    await r.press('Escape')
+    await r.see('#yell')
+    assert.ok(await r.state(key + '.2'))
+    assert.equal((await r.state()).yells, 1)
+  },
+
+  async ride(r) {
+    await r.seed({ owned: [3] })
+    await r.press('Space')
+    await r.see('#echo')
+    for (const factor of [2, 3, 5]) assert.match(await r.page.evaluate(() => window.tapOn('#echo', 'ready')), new RegExp(factor + '× ECHO!'))
+    await r.shot('echo-chain')
+    await r.heard('sfx-echo-ping')
+    await r.page.keyboard.down('Space')
+    await r.page.waitForFunction(() => document.querySelector('#lungs span').textContent === 'RELEASE!')
+    await r.shot('overcharge')
+    await r.page.keyboard.up('Space')
+    await r.wait(400)
+    await r.page.evaluate(() => window.mega())
+    await r.see('#burst b', 'MEGA ECHO')
+    await r.heard('sfx-inhale')
+    assert.match(await r.page.evaluate(() => window.tapOn('#yell', 'beat')), /ON BEAT/)
+    const saved = await r.page.waitForFunction((k) => JSON.parse(localStorage.getItem(k)).megas > 0, key)
+    assert.ok(saved)
+    const pending = r.page.waitForEvent('download')
+    await r.press('p')
+    const photo = await pending
+    assert.match(photo.suggestedFilename(), /^MTD-.*\.png$/)
+    await photo.saveAs(`${directory}/postcard.png`)
+    assert.ok((await stat(`${directory}/postcard.png`)).size > 10000)
+
+    await r.seed({ ...strong, route: 0, beaten: false, earned: 1 })
+    await r.wait(1100)
+    for (const [i, view] of ['aisle', 'dev', 'cutaway', 'orbit', 'devs-pov'].entries()) {
+      await r.press(String(i + 1))
+      await r.wait(700)
+      await r.press('Space')
+      await r.wait(160)
+      await r.shot('gear16-' + view)
+    }
+    await r.click('#view')
+    await r.click('#choices button:nth-child(2)')
+    assert.equal(await r.text('#view'), 'Dev Cam')
+    await r.click('#mix')
+    assert.equal((await r.state()).mute, true)
+    // A lap ends in a full-bus Encore.
+    await r.seed({ owned: [4, 4, 3, 2, 1], lapTime: 93.45, damage: 97 })
+    await r.see('#buff', 'ENCORE')
+    await r.page.evaluate(() => window.yellOnBeat())
+    await r.see('#prize', 'ENCORE BREAK')
+    await r.page.evaluate(() => window.rest())
+    await r.heard('sfx-crashout-boom')
+    await r.wait(300)
+    await r.shot('encore')
+  },
+
+  async lines(r) {
+    for (let route = 0; route < 10; route++) {
+      await r.seed({ owned: starter, route, lapTime: 9 + route * 11, peak: 200 })
+      await r.wait(1300)
+      await r.shot('line-' + route + '-aisle')
+      await r.press('3')
+      await r.wait(700)
+      await r.shot('line-' + route + '-cutaway')
+    }
+  },
+
+  async cameras(r, size) {
+    await r.size(size)
+    await r.seed({ owned: starter, route: 7, lapTime: 60 })
+    for (const [i, view] of ['aisle', 'dev', 'cutaway', 'orbit', 'devs-pov'].entries()) {
+      await r.press(String(i + 1))
+      await r.wait(1000)
+      await r.shot(size + '-' + view)
+    }
+  },
+
+  async hub(r, size) {
+    const views = { shop: 0, crew: 2, lab: 2, map: 2, runs: 3, sound: 4, setup: 0 }
+    await r.size(size)
+    await r.seed(middle)
+    await r.see('#yell')
+    await r.click('#shop')
+    for (const [id, count] of Object.entries(views))
+      for (let view = 0; view < Math.max(1, count); view++) {
+        await r.tab(id, count ? view : undefined)
+        await r.wait(count > 2 ? 60 : 120)
+        await r.shot(`hub-${id}${count ? '-' + view : ''}-${size}`)
+      }
+    await r.tab('lab', 0)
+    for (const branch of [0, 1, 2]) {
+      if (size !== 'desktop') await r.click(`[data-do="branch"][data-arg="${branch}"]`)
+      await r.shot(`hub-tree-${branch}-${size}`)
+    }
+    await r.press('Escape')
+    await r.gone('#hub')
+  },
+
+  async shopping(r) {
+    await r.seed(middle)
+    await r.press('Tab')
+    await r.see('#hub')
+    await r.click('[data-do="buy"][data-arg="0"]')
+    await r.click('[data-do="size"][data-arg="1"]')
+    await r.click('[data-do="buy"][data-arg="1"]')
+    let now = await r.state()
+    assert.deepEqual([now.owned[0], now.owned[1]], [23, 41])
+    await r.heard('sfx-ui-buy')
+    await r.tab('crew', 0)
+    await r.click('[data-do="kid"][data-arg="3"]')
+    await r.click('[data-do="train"]')
+    await r.click('[data-do="role"][data-arg="0"]')
+    await r.click('[data-do="prop"][data-arg="3"]')
+    now = await r.state()
+    assert.equal(now.crew[3], 2)
+    assert.deepEqual(now.roles, [3, 1, 2, 0])
+    assert.equal(now.loadout[3], 3)
+    await r.tab('crew', 1)
+    await r.click('[data-do="friend"][data-arg="2"]')
+    await r.tab('lab', 0)
+    await r.click('[data-do="node"][data-arg="8"]')
+    await r.click('[data-do="light"]')
+    await r.tab('lab', 1)
+    await r.click('[data-do="boost"][data-arg="3"]')
+    await r.click('[data-do="tune"][data-arg="4"]:enabled, [data-do="tune"][data-arg="3"]:enabled')
+    now = await r.state()
+    assert.equal(now.tree[8], true)
+    assert.equal(now.boosts[3], true)
+    await r.tab('map', 1)
+    await r.click('[data-do="punch"][data-arg="2"]')
+    now = await r.state()
+    assert.deepEqual([now.pass[2], now.clout], [1, 206])
+    await r.tab('map', 0)
+    const map = await r.page.locator('#atlas').boundingBox()
+    await r.page.mouse.click(map.x + map.width * 0.95, map.y + map.height * (50 / 120))
+    await r.see('.line-card h3', 'GREEN')
+    await r.tab('sound', 0)
+    await r.click('[data-do="play"][data-arg="dev-intro-middleschool"]')
+    await r.heard('dev-intro-middleschool')
+    await r.tab('sound', 1)
+    await r.click('[data-do="track"][data-arg="2"]')
+    assert.equal((await r.state()).jukebox, 2)
+    await r.heard('music-rainy')
+    await r.press('ArrowRight')
+    await r.see('.mixer')
+    assert.equal(await r.page.locator('.mixer input').count(), 5)
+    await r.page.locator('[data-level="3"]').press('ArrowLeft')
+    await r.click('[data-do="channel"][data-arg="4"]')
+    now = await r.state()
+    assert.equal(now.levels[3], 64)
+    assert.equal(now.on[4], false)
+    for (const [i, width] of [320, 480, 720].entries()) {
+      await r.click(`[data-do="size"][data-arg="${i}"]`)
+      assert.equal(await r.page.locator('#bus').evaluate((canvas) => canvas.width), width)
+      await r.press('Escape')
+      await r.wait(150)
+      await r.shot('pixels-' + width)
+      await r.press('m')
+    }
+    await r.click('[data-do="dither"]')
+    await r.press('Escape')
+    await r.wait(150)
+    await r.shot('pixels-no-dither')
+    assert.equal((await r.state()).dither, false)
+  },
+
+  async campaign(r) {
+    // An early boss, lost and then won, opens the first transfer.
+    await r.seed({ earned: 9e8, aura: 1e6, owned: [30, 20, 12, 6, 4, 2], crew: [5, 4, 4, 3], peak: 120, megas: 5 })
+    await r.see('#gate', 'Boss showdown')
+    await r.shot('gate-boss')
+    await r.click('#gate')
+    await r.see('#run', 'READY')
+    await r.heard('sfx-boss-klaxon')
+    await r.wait(400)
+    await r.shot('boss-ready')
+    await r.see('#tactic')
+    await r.wait(350)
+    await r.shot('boss-defense')
+    await r.press('Escape')
+    await r.see('dialog', 'Give up?')
+    await r.click('#confirm')
+    await r.page.evaluate(() => window.yellOnBeat())
+    // Dev wins some. Run it back, the way a rider would.
+    for (let go = 0; go < 3; go++) {
+      await r.page.waitForFunction(() => document.querySelector('dialog').open, null, { timeout: 80000 })
+      if ((await r.state()).beaten) break
+      await r.click('#confirm')
+    }
+    await r.see('dialog', '★')
+    await r.page.evaluate(() => window.rest())
+    await r.shot('boss-beaten')
+    assert.equal((await r.state()).beaten, true)
+    await r.click('#confirm')
+    await r.see('#hub')
+    await r.click('[data-do="transfer"]')
+    await r.click('#confirm')
+    await r.see('#doors')
+    await r.heard('sfx-farebox')
+    await r.wait(500)
+    await r.page.screenshot({ path: `${directory}/doors-${r.engine}@2x.png` })
+    await r.gone('#doors')
+    const now = await r.state()
+    assert.deepEqual([now.route, now.beaten, now.owned[0], now.earned < 100], [1, false, 0, true])
+    assert.ok(now.clout >= 35 && now.cred > 0 && now.stars[0] > 0)
+    await r.wait(500)
+    await r.shot('second-line')
+  },
+
+  async gauntlet(r) {
+    await r.seed({ ...middle, relics: [] }, 0, false)
+    await r.click('[data-go="gauntlet"]')
+    await r.click('[data-do="challenge"][data-arg="1"]')
+    await r.see('#run', '45s')
+    // Five off-beat yells end a Rhythm Lockdown.
+    for (let i = 0; i < 5; i++) {
+      await r.page.waitForFunction(() => document.querySelector('#yell').classList.contains('beat'))
+      await r.page.waitForFunction(() => !document.querySelector('#yell').classList.contains('beat'))
+      await r.wait(60)
+      await r.press('Space')
+    }
+    await r.see('dialog', 'Off the beat')
+    await r.shot('challenge-lost')
+    await r.click('#confirm')
+    await r.see('#run', '45s')
+    await r.page.evaluate(() => window.yellOnBeat())
+    await r.wait(3000)
+    await r.shot('challenge-live')
+    await r.see('dialog', 'Gold Metronome', 45000)
+    await r.page.evaluate(() => window.rest())
+    await r.shot('challenge-won')
+    assert.equal((await r.state()).relics[1], true)
+    await r.click('#confirm')
+    // Six parries, on the last word each time.
+    await r.press('m')
+    await r.tab('runs', 0)
+    await r.click('[data-do="challenge"][data-arg="3"]')
+    await r.page.evaluate(() => window.yellOnBeat())
+    await r.see('#tactic[data-phase="wait"]')
+    await r.shot('parry-wait')
+    await r.see('#tactic[data-phase="open"]')
+    await r.heard('dev-clapback-1')
+    await r.see('dialog', 'Detention Slip', 60000)
+    await r.page.evaluate(() => window.rest())
+    assert.ok((await r.state()).parries >= 12)
+  },
+
+  async driver(r, size) {
+    const owned = [12, 14, 10, 8, 6, 3]
+    await r.size(size)
+    await r.seed({ owned, warnings: 2, peak: 130, counters: 63, crew: [6, 6, 6, 6] })
+    await r.see('#event[data-bonus="2"]')
+    await r.wait(250)
+    await r.shot('act-casual-' + size)
+    if (size === 'desktop') {
+      // Hush and the driver lets it go.
+      await r.see('#toast', 'Sneak jackpot')
+      await r.shot('stealth-bonus')
+      const now = await r.state()
+      assert.deepEqual([now.sneaks, now.warnings], [1, 0])
+      await r.heard('driver-calm')
+      return
+    }
+    // Keep yelling through the third warning and the ride goes quiet. Nothing is taken.
+    const banked = (await r.state()).aura
+    for (let i = 0; i < 8; i++) {
+      await r.press('Space')
+      await r.wait(820)
+    }
+    await r.see('#yell.silent')
+    await r.wait(200)
+    await r.shot('silent-ride-' + size)
+    assert.match(await r.text('#income'), / 0\/sec/)
+    const now = await r.state()
+    assert.equal(now.kicks, 1)
+    assert.ok(now.aura >= banked)
+    await r.heard('driver-kick')
+  },
+
+  async sparring(r, size) {
+    await r.size(size)
+    await r.seed({ ...middle, crew: [7, 7, 7, 7], props: Array(6).fill(true) }, 0, false)
+    await r.click('[data-go="arena"]')
+    await r.wait(150)
+    assert.equal(await r.page.locator('[data-do="fight"][data-arg="finale"]').isDisabled(), true)
+    await r.click('[data-do="fight"][data-arg="spar"]')
+    await r.see('#banner', 'ROUND 1')
+    await r.gone('#doors')
+    await r.shot('fight-round-' + size)
+    await r.see('#banner', 'FIGHT!')
+    await r.gone('#banner')
+    await r.page.evaluate(() => window.brawl(false))
+    await r.page.waitForFunction(() => Number(document.querySelector('.combo.you b').textContent) >= 3 && !document.querySelector('.combo.you').hidden, null, { timeout: 60000 })
+    await r.shot('fight-combo-' + size)
+    await r.page.waitForFunction(() => document.querySelector('[data-act="assist"]').classList.contains('wait'), null, { timeout: 30000 })
+    await r.wait(260)
+    await r.shot('fight-assist-' + size)
+    await r.page.evaluate(() => window.brawl())
+    await r.see('#banner', 'MAX AURA', 60000)
+    await r.wait(150)
+    await r.shot('fight-super-' + size)
+    await r.wait(500)
+    await r.shot('fight-super-blast-' + size)
+    await r.heard('sfx-fight-super')
+    await r.press('Escape')
+    await r.see('dialog', 'Paused')
+    await r.press('Escape')
+    await r.gone('dialog')
+    await r.page.evaluate(() => window.brawl())
+    await r.see('#banner', 'K.O.!', 100000)
+    await r.wait(250)
+    await r.shot('fight-ko-' + size)
+    await r.page.locator('#result').waitFor({ timeout: 150000 })
+    await r.page.evaluate(() => window.rest())
+    await r.shot('fight-result-' + size)
+    assert.equal((await r.state()).fights, 1)
+    await r.click('[data-end="leave"]')
+    await r.see('#departures')
+  },
+
+  async finale(r) {
+    await r.seed(strong)
+    await r.see('#gate', "Final stop: Green St McDonald's")
+    await r.click('#gate')
+    await r.heard('driver-mcd')
+    await r.see('#caption', 'Take that outside')
+    await r.see('#hurry')
+    await r.gone('#doors')
+    await r.shot('finale-curb')
+    await r.wait(1900)
+    await r.shot('finale-walk-off')
+    await r.heard('dev-mcd-intro')
+    await r.heard('music-mcd-fight')
+    await r.see('#banner', 'ROUND 1')
+    for (let go = 0; go < 4; go++) {
+      await r.page.evaluate(() => window.brawl())
+      await r.page.locator('#result').waitFor({ timeout: 280000 })
+      await r.page.evaluate(() => window.rest())
+      if ((await r.state()).relics[6]) break
+      await r.click('[data-end="again"]')
+    }
+    await r.see('.crown', 'Golden Fry Crown')
+    await r.shot('finale-won')
+    await r.click('[data-end="leave"]')
+    await r.gone('#doors')
+    await r.see('#yell')
+    await r.press('m')
+    await r.tab('runs', 2)
+    for (const mode of ['versus', 'hard', 'endless']) assert.equal(await r.page.locator(`[data-do="fight"][data-arg="${mode}"]`).isDisabled(), false)
+    await r.shot('arena-unlocked')
+    await r.tab('map', 0)
+    await r.click('[data-do="line"][data-arg="10"]')
+    await r.click('[data-do="mastery"]')
+    await r.click('#confirm')
+    await r.see('#doors')
+    await r.gone('#doors')
+    const now = await r.state()
+    assert.deepEqual([now.mastery, now.route, now.relics[6]], [1, 0, true])
+  },
+
+  async arcade(r, mode) {
+    // A pad with its attack button held walks straight into a Hard Mode match and a survival run.
+    const relics = Array(7).fill(true)
+    await r.seed({ ...strong, relics }, 0, false)
+    await r.page.evaluate(() => {
+      const buttons = Array.from({ length: 17 }, () => ({ pressed: false }))
+      window.pad = { connected: true, buttons, axes: [1, 0] }
+      navigator.getGamepads = () => [window.pad]
+      let frame = 0
+      setInterval(() => {
+        frame++
+        for (const [i, every] of [[2, 3], [3, 5], [7, 11]]) buttons[i].pressed = frame % every === 0
+      }, 60)
+    })
+    await r.click('[data-go="arena"]')
+    await r.click(`[data-do="fight"][data-arg="${mode}"]`)
+    await r.see('#banner', mode === 'endless' ? 'CHALLENGER 1' : 'ROUND 1')
+    await r.heard('sfx-fight-jab')
+    await r.see('.combo.you', '', 40000)
+    await r.shot('fight-' + mode)
+    if (mode === 'hard') return
+    // The first banner is long gone, so this is whoever came next.
+    await r.see('#banner', 'CHALLENGER', 90000)
+    await r.wait(400)
+    await r.shot('fight-next-challenger')
+  },
+
+  async saves(r) {
+    for (const version of ['v6', 'v7']) {
+      const raw = JSON.parse(await readFile(new URL(`./fixtures/${version}.json`, import.meta.url), 'utf8'))
+      await r.store(JSON.stringify(raw))
+      await r.click('#hop')
+      await r.click('#skip')
+      const now = await r.state()
+      assert.equal(now.version, 7)
+      assert.deepEqual([now.route, now.yells, now.peak, now.owned.slice(0, 10)], [raw.route, raw.yells, raw.peak, raw.owned])
+      await r.wait(200)
+      await r.shot('migrated-' + version)
+    }
+    for (const junk of ['{', 'null', '[]', '42', '{"version":99}', '{"version":7}', '"' + 'x'.repeat(4000) + '"', JSON.stringify({ ...r.fresh, aura: 'lots' }), JSON.stringify({ ...r.fresh, owned: [] })]) {
+      await r.store(junk)
+      assert.equal(await r.text('#hop'), 'HOP ON THE BUS')
+    }
+    await r.seed({ owned: [0, 10], total: 1 }, 120000)
+    await r.see('dialog', 'While you were away')
+    await r.shot('offline')
+    await r.click('#confirm')
+    // Export, start a second slot, then bring the export back.
+    await r.press('m')
+    await r.tab('setup')
+    await r.click('[data-do="export"]')
+    const field = r.page.getByLabel('Save string')
+    const exported = await field.inputValue()
+    await r.click('#confirm')
+    await r.click('[data-do="slot"][data-arg="2"]')
+    await r.see('#departures')
+    await r.click('#hop')
+    await r.click('#skip')
+    assert.deepEqual((await r.state(key + '.3')).owned.slice(0, 2), [0, 0])
+    await r.press('m')
+    await r.tab('setup')
+    await r.click('[data-do="import"]')
+    await field.fill('broken')
+    await r.click('#confirm')
+    await r.see('dialog', 'Ride unchanged')
+    await r.click('#confirm')
+    await r.click('[data-do="import"]')
+    await field.fill(exported)
+    await r.click('#confirm')
+    await r.see('dialog', 'Replace this ride?')
+    await r.click('#confirm')
+    await r.see('#departures')
+    assert.equal((await r.state(key + '.3')).owned[1], 10)
+    assert.equal((await r.state()).owned[1], 10)
+  },
+}
+
+// The browser can refuse storage, sound or graphics. The first two only cost their feature.
+async function boundaries(browser) {
+  const page = await browser.newPage({ viewport: sizes.phone })
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.addInitScript(() => {
+    for (const name of ['getItem', 'setItem']) Storage.prototype[name] = () => { throw new DOMException('denied') }
+    window.AudioContext = class { constructor() { throw new Error('no device') } }
+  })
+  await page.goto(url)
+  await page.locator('#hop').click()
+  await page.locator('#skip').click()
+  await page.locator('#yell').click()
+  await page.waitForFunction(() => Number(document.querySelector('#aura').textContent) > 0)
+  await page.close()
+  const dark = await browser.newPage()
+  dark.on('pageerror', (e) => errors.push(e.message))
+  await dark.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+      return kind === 'webgl2' ? null : get.call(this, kind, ...rest)
+    }
+  })
+  await dark.goto(url)
+  await dark.locator('#progress').filter({ hasText: 'needs WebGL 2' }).waitFor()
+  await dark.close()
+  assert.deepEqual(errors, [])
+}
+
+// Every clip has to download and decode in this engine.
+async function library(browser) {
+  const page = await browser.newPage()
+  await page.goto(url)
+  const lengths = await page.evaluate(async (names) => {
+    const ctx = new OfflineAudioContext(1, 1, 44100)
+    const all = await Promise.all(
+      names.map(async (name) => {
+        const file = /^crew\d$/.test(name) ? performance.getEntriesByType('resource').find((e) => e.name.includes('/' + name + '-')).name : './audio/v2/' + name + '.mp3'
+        const response = await fetch(file)
+        return [name, response.ok ? (await ctx.decodeAudioData(await response.arrayBuffer())).duration : 0]
+      }),
+    )
+    return Object.fromEntries(all)
+  }, Object.keys(clips))
+  await page.close()
+  for (const [name, seconds] of Object.entries(clips)) assert.ok(Math.abs(lengths[name] - seconds) < 0.06, `${name}: ${lengths[name]}`)
+}
+
+async function ride(browser, engine, name, run) {
+  const r = await board(browser, engine)
+  r.engine = engine
+  try {
+    await run(r)
+    assert.deepEqual(r.errors, [])
+  } catch (e) {
+    await r.page.screenshot({ path: `${directory}/failed-${engine}-${name}.png` }).catch(() => {})
+    throw r.errors.length ? new Error(e.message + '\n' + r.errors.join('\n')) : e
+  } finally {
+    await r.page.close()
+  }
+}
+
+/* Frame pacing */
+async function pace(browser, engine) {
+  const r = await board(browser, engine)
+  const results = {}
+  async function measure(view) {
+    await r.wait(1300)
+    results[view] = await r.page.evaluate(
       () =>
         new Promise((resolve) => {
           const samples = []
-          function step(now) {
+          requestAnimationFrame(function step(now) {
             samples.push(now)
             if (samples.length < 361) return requestAnimationFrame(step)
             // Use all contiguous 240-interval spans to avoid depending on the jitter of two timestamps.
             // Check every individual gap too, including the edges of the measurement.
-            const spans = samples
-              .slice(240)
-              .map((t, i) => t - samples[i])
-              .sort((a, b) => a - b)
-            const times = samples
-              .slice(1)
-              .map((t, i) => t - samples[i])
-              .sort((a, b) => a - b)
-            resolve({
-              fps: 240000 / spans[60],
-              elapsedMs: spans[60],
-              rangeMs: [spans[0], spans.at(-1)],
-              medianMs: +times[180].toFixed(2),
-              p95Ms: +times[342].toFixed(2),
-              maxMs: times.at(-1),
-            })
-          }
-          requestAnimationFrame(step)
+            const spans = samples.slice(240).map((t, i) => t - samples[i]).sort((a, b) => a - b)
+            const times = samples.slice(1).map((t, i) => t - samples[i]).sort((a, b) => a - b)
+            resolve({ fps: 240000 / spans[60], medianMs: +times[180].toFixed(2), p95Ms: +times[342].toFixed(2), maxMs: +times.at(-1).toFixed(2) })
+          })
         }),
     )
-    await checkGL()
-    console.log(name, view, results[view])
+    console.log(engine, view.padEnd(10), JSON.stringify(results[view]))
   }
-  const shot = async (label) => {
-    await checkGL()
-    await page.evaluate(() => document.fonts.ready)
-    const overlap = await page.evaluate(() => {
-      const boxes = [
-        ...document.querySelectorAll(
-          '#line,.plate,#view,#quality,#postcard,#mix,#shop,#yell,#tactic,#hop,#echo,#lungs,#award,#toast,#buff,#prize,aside',
-        ),
-      ]
-        .map((node) => ({ id: node.id || node.localName, rect: node.getBoundingClientRect() }))
-        .filter((b) => b.rect.width)
-      for (const { id, rect: a } of boxes) {
-        if (a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight) return id + ' clipped'
-        for (const { id: other, rect: b } of boxes) {
-          if (id !== other && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)
-            return id + ' overlaps ' + other
+  await r.seed(strong, 0, false)
+  await measure('title')
+  await r.click('#hop')
+  await measure('aisle')
+  for (const [i, view] of ['dev', 'cutaway', 'orbit', 'devsPov'].entries()) {
+    await r.press(String(i + 2))
+    await measure(view)
+  }
+  await r.seed({ ...strong, route: 7 })
+  await r.page.evaluate(() => window.yellOnBeat())
+  await measure('storm')
+  await r.page.evaluate(() => window.rest())
+  await r.press('m')
+  await measure('hub')
+  await r.tab('runs', 2)
+  await r.click('[data-do="fight"][data-arg="spar"]')
+  await r.see('#banner', 'FIGHT!')
+  await r.page.evaluate(() => window.brawl())
+  await measure('arena')
+  await r.page.evaluate(() => window.rest())
+  assert.deepEqual(r.errors, [])
+  await r.page.close()
+  return results
+}
+
+const engines = [webkit, chromium].filter((e) => !onlyEngine || e.name() === onlyEngine)
+const browsers = Object.fromEntries(
+  await Promise.all(engines.map(async (e) => [e.name(), await e.launch(e.name() === 'chromium' ? { channel: 'chromium' } : {})])),
+)
+let failed = 0
+try {
+  const jobs = Object.entries(browsers).flatMap(([engine, browser]) => [
+    ...Object.entries(scenarios).flatMap(([scenario, run]) =>
+      (variants[scenario] ?? ['']).map((variant) => {
+        const name = variant ? scenario + '-' + variant : scenario
+        return { engine, name, run: () => ride(browser, engine, name, (r) => run(r, variant)) }
+      }),
+    ),
+    { engine, name: 'library', run: () => library(browser) },
+    { engine, name: 'boundaries', run: () => boundaries(browser) },
+  ]).filter(({ name }) => !onlyScenario || name === onlyScenario || name.startsWith(onlyScenario + '-'))
+  // Independent rides share the machine four at a time. The longest go first.
+  const long = ['finale', 'gauntlet', 'arcade-endless', 'lines', 'sparring-desktop']
+  jobs.sort((a, b) => Number(long.includes(b.name)) - Number(long.includes(a.name)))
+  await Promise.all(
+    Array.from({ length: 4 }, async () => {
+      for (let job = jobs.shift(); job; job = jobs.shift()) {
+        const from = Date.now()
+        try {
+          await job.run()
+          console.log('ok  ', job.engine, job.name, ((Date.now() - from) / 1000).toFixed(0) + 's')
+        } catch (e) {
+          failed++
+          console.error('FAIL', job.engine, job.name, e.stack ?? e)
         }
       }
-    })
-    assert.equal(overlap, undefined, label + ' ' + overlap)
-    await page.screenshot({ path: directory + '/' + name + '-' + label + '@2x.png', timeout: 12000 })
-  }
-  const click = (selector) => page.locator(selector).click()
-  const press = (k) => page.keyboard.press(k)
-  const state = () => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), key)
-  let initial
-  const seed = async (patch, away = 0) => {
-    await page.reload()
-    await page.evaluate(
-      ([k, patch, away, initial]) =>
-        localStorage.setItem(k, JSON.stringify({ ...initial, ...patch, saved: Date.now() - away })),
-      [key, patch, away, initial],
-    )
-    await page.reload()
-    await click('#hop')
-  }
-  const postcard = async (label, trigger) => {
-    const pending = page.waitForEvent('download')
-    await trigger()
-    const photo = await pending
-    assert.match(photo.suggestedFilename(), /^MTD-.*\.png$/)
-    const path = directory + '/' + name + '-' + label + '.png'
-    await photo.saveAs(path)
-    assert.ok((await stat(path)).size > 10000)
-  }
-  const checkV7 = async () => {
-    // Let the previous ride finish saving on pagehide, then boot the untouched v6 export.
-    const raw = await readFile(new URL('./fixtures/v6.json', import.meta.url), 'utf8')
-    await page.reload()
-    await page.evaluate(([k, value]) => localStorage.setItem(k, value), [key, raw])
-    await page.reload()
-    await click('#hop')
-    const migrated = await state()
-    assert.deepEqual(migrated, { ...JSON.parse(raw), version: 6, stamps: 0, saved: migrated.saved })
-
-    const owned = [6, 5, 4, 2, 1, 0, 0, 0, 0, 0]
-    for (const viewport of [compact, phone, desktop]) {
-      await page.setViewportSize(viewport)
-      await seed({ owned, route: 3, yells: 1 })
-      await click('#shop')
-      await page.locator('#tactic').waitFor()
-      await page.waitForTimeout(350)
-      await press('Space')
-      await page.locator('#echo').waitFor()
-      const gap = await page.evaluate(() => {
-        const rect = (selector) => document.querySelector(selector).getBoundingClientRect()
-        const echo = rect('#echo'), tactic = rect('#tactic'), shop = rect('aside')
-        if (!echo.width || !echo.height || !tactic.width || !tactic.height || !shop.width) return -1
-        return echo.top - tactic.bottom
-      })
-      console.log(name, viewport.width, 'tactic to echo gap', gap)
-      assert.ok(gap > 0, 'Shop + defense + live echo at ' + viewport.width)
-      await shot('shop-echo-' + viewport.width)
+    }),
+  )
+  // Frame pacing gets the display to itself, one engine at a time.
+  if (!onlyScenario || onlyScenario === 'pace') {
+    const report = {}
+    for (const [engine, browser] of Object.entries(browsers)) {
+      report[engine] = await pace(browser, engine)
+      const slow = Object.entries(report[engine]).filter(([, { fps, maxMs }]) => fps < 60 || maxMs >= 25)
+      if (!slow.length) continue
+      failed++
+      console.error('FAIL', engine, 'below 60 FPS or missed a frame in', slow.map(([view]) => view).join(', '))
     }
-
-    await seed({ owned: [6, 6, 5, 3, 2, 0, 0, 0, 0, 0], lapTime: 0 })
-    await page.waitForTimeout(5380)
-    await shot('driver-pa')
-    const prompt = page.locator('#event[data-bonus="2"]')
-    await prompt.waitFor()
-    await page.waitForTimeout(310)
-    await shot('driver-showdown')
-    await page.setViewportSize(compact)
-    await page.waitForTimeout(180)
-    await shot('compact-showdown')
-    await click('#event')
-    await page.locator('#toast').filter({ hasText: 'Sneak Aura Jackpot' }).waitFor()
-    assert.equal((await state()).sneaks, 1)
-    await page.setViewportSize(desktop)
-    await page.waitForTimeout(180)
-    await shot('driver-stealth')
-
-    await seed({ lapTime: 69.55, stamps: 31 })
-    await press('3')
-    await page.locator('#stop.boarding-now').waitFor()
-    await page.waitForTimeout(400)
-    await shot('isr-stamp')
-    assert.equal((await state()).stamps, 63)
-    await click('#shop')
-    await click('nav button:nth-child(4)')
-    assert.equal(await page.locator('#ticket .printed').count(), 6)
-    assert.match(await page.locator('#ticket').innerText(), /\+6% Aura/)
-    await shot('ticket')
-    await page.setViewportSize(compact)
-    await page.waitForTimeout(300)
-    await shot('compact-ticket')
-    await page.setViewportSize(desktop)
-  }
-  const checkV5 = async () => {
-    await page.setViewportSize(desktop)
-    await seed({ aura: 1000 })
-    for (const preset of [480, 720, 320]) {
-      if (preset !== 480) await click('#quality')
-      assert.equal((await state()).resolution, preset)
-      assert.equal(await page.locator('#bus').evaluate((canvas) => canvas.width), preset)
-      await shot('pixels-' + preset)
-    }
-    await page.reload()
-    await click('#hop')
-    assert.match(await page.locator('#quality').innerText(), /320p PS1/)
-    await click('#quality')
-    await page.waitForFunction(() => !document.querySelector('#yell').classList.contains('beat'))
-    await page.waitForFunction(() => document.querySelector('#yell').classList.contains('beat'))
-    await press('Space')
-    assert.match(await page.locator('#burst').innerText(), /ON-BEAT \+50%/)
-    await shot('groove')
-
-    const next = async (time, stop, label, view = '3') => {
-      await seed({ lapTime: time })
-      await press(view)
-      await page.waitForTimeout(600)
-      assert.ok((await page.locator('#stop').innerText()).includes(stop))
-      await shot(label)
-    }
-    await next(9.4, 'GREEN & WRIGHT', 'green-st')
-    await next(19.1, 'ILLINI UNION', 'altgeld-approach')
-    // Track the brass bells above the roof in the actual drawing buffer as the bus brakes.
-    const bells = () =>
-      page.evaluate(
-        () =>
-          new Promise((resolve) =>
-            requestAnimationFrame(() => {
-              const bus = document.querySelector('#bus')
-              const c = document.createElement('canvas').getContext('2d')
-              c.canvas.width = bus.width
-              c.drawImage(bus, 0, -Math.floor(bus.height * 0.23))
-              const pixels = c.getImageData(0, 0, bus.width, Math.floor(bus.height * 0.11)).data
-              let total = 0,
-                count = 0
-              for (let i = 0; i < pixels.length; i += 4) {
-                if (pixels[i] > 205 && pixels[i + 1] > 142 && pixels[i + 2] < 105) {
-                  total += (i / 4) % bus.width
-                  count++
-                }
-              }
-              resolve(count ? total / count : -1)
-            }),
-          ),
-      )
-    const approach = await bells()
-    await page.waitForTimeout(1550)
-    const arrived = await bells()
-    assert.ok(approach > 0 && arrived - approach > 40, `Altgeld scroll ${approach} → ${arrived}`)
-    await shot('altgeld')
-    await next(33.2, 'MAIN QUAD', 'foellinger')
-    await next(57.5, 'TRANSIT PLAZA', 'terminal')
-    await next(39.56, 'COUNTY MARKET', 'headlights', '1')
-    await page.waitForTimeout(590)
-    await shot('inbound-22')
-    const owned = Array(10).fill(1)
-    await seed({ owned, route: 1 })
-    await page.waitForTimeout(450)
-    await shot('all-props')
-    await click('#shop')
-    await click('#bulk button:nth-of-type(2)')
-    await shot('gear-ten')
-
-    for (const mobile of [false, true]) {
-      const prefix = mobile ? 'phone-' : ''
-      await page.setViewportSize(mobile ? phone : desktop)
-      if (mobile) {
-        await next(9.4, 'GREEN & WRIGHT', 'phone-green-st')
-        await next(21.5, 'ILLINI UNION', 'phone-altgeld')
-        await next(39.56, 'COUNTY MARKET', 'phone-headlights', '1')
-        await page.waitForTimeout(590)
-        await shot('phone-inbound-22')
-        await seed({ resolution: 320 })
-        await shot('phone-pixels-320')
-        await click('#quality')
-        await shot('phone-pixels-480')
-      }
-      await seed({ aura: 1000 })
-      await click('#shop')
-      await click('#bulk button:nth-of-type(2)')
-      const price = (n) =>
-        Array.from({ length: n }, (_, i) => Math.ceil(8 * 1.16 ** i)).reduce((a, b) => a + b)
-      assert.match(await page.locator('[data-id="0"] b').innerText(), new RegExp('^' + price(10)))
-      await shot(prefix + 'bulk-10')
-      await click('[data-id="0"]')
-      assert.equal((await state()).aura, 1000 - price(10))
-      await click('#bulk button:nth-of-type(3)')
-      await shot(prefix + 'bulk-max')
-      await click('[data-id="0"]')
-      const { aura, owned } = await state()
-      assert.equal(aura, 1000 - price(owned[0]))
-      assert.ok(owned[0] > 10 && price(owned[0] + 1) > 1000)
-      await click('#close')
-      const duel = async (counters, title, label) => {
-        await seed({ counters, owned: [6, 5, 4, 2, 1, 0, 0, 0, 0, 0] })
-        await press('2')
-        await page.locator('#tactic').filter({ hasText: title }).waitFor()
-        await page.waitForTimeout(450)
-        await shot(prefix + label)
-      }
-      await duel(0, 'AirPods', 'anc')
-      if (mobile) {
-        await page.keyboard.down('Space')
-        await page.waitForFunction(() => document.querySelector('#lungs span').textContent === 'RELEASE!')
-        await page.keyboard.up('Space')
-      } else {
-        await press('Space')
-        await page.waitForFunction(() => document.querySelector('#echo').classList.contains('ready'))
-        await press('Space')
-      }
-      await page.waitForTimeout(208)
-      await shot(prefix + 'anc-pop')
-      assert.equal((await state()).counters, 1)
-      await duel(1, 'Fake call', 'call')
-      const { width, height } = mobile ? phone : desktop
-      await page.mouse.click(width / 2, height * (mobile ? 0.475 : 0.555))
-      assert.equal((await state()).counters, 3)
-      assert.equal((await state()).yells, 0)
-      await shot(prefix + 'exposed')
-      if (!mobile) {
-        await duel(3, 'Behind Ginger', 'duck')
-        await press('1')
-        await page.waitForTimeout(610)
-        await page.mouse.click(1095, 350)
-        assert.equal((await state()).counters, 7)
-        await shot('flushed')
-      }
-    }
-    await page.setViewportSize(desktop)
-  }
-  const checkCabin = async (mobile) => {
-    const prefix = mobile ? 'phone-' : ''
-    const owned = [0, 0, 0, 0, 1, 0, 0, 0, 0, 0]
-    await page.setViewportSize(mobile ? phone : desktop)
-    await seed({ owned, route: mobile ? 1 : 0 })
-    // Boarding flies the camera to the front seats before the props line up.
-    await page.waitForTimeout(950)
-    const [x, y] = mobile ? [317, 349] : [1095, 350]
-    await page.mouse.move(x, y)
-    await shot(prefix + 'hover')
-    await page.mouse.click(x, y)
-    await page.locator('#toast').filter({ hasText: 'Stop requested' }).waitFor()
-    await shot(prefix + 'pull')
-    await page.mouse.click(...(mobile ? [51, 391] : [425, 395]))
-    await page.locator('#buff').filter({ hasText: '2× BASS' }).waitFor()
-    await page.waitForTimeout(155)
-    await shot(prefix + 'bass')
-    await page.mouse.click(...(mobile ? [60, 272] : [310, 304]))
-    await page.locator('#event').filter({ hasText: 'Act casual' }).waitFor()
-    await shot(prefix + 'mirror')
-    await page.locator('#toast').filter({ hasText: 'Sneak Aura Jackpot' }).waitFor()
-    assert.equal(await page.locator('#burst b').count(), 0)
-    await page.reload()
-    assert.equal((await state()).yells, 0)
-    await seed({ owned, lapTime: 93.45, damage: 97, route: mobile ? 3 : 4 })
-    await page.locator('#buff').filter({ hasText: 'ENCORE' }).waitFor()
-    await page.waitForTimeout(330)
-    await shot(prefix + 'encore')
-    await press('Space')
-    await page.waitForFunction(() => document.querySelector('#echo').classList.contains('ready'))
-    await press('Space')
-    assert.match(await page.locator('#burst b').last().innerText(), /4× ECHO!/)
-    assert.match(await page.locator('#prize').innerText(), /ENCORE BREAK/)
-    await page.waitForTimeout(415)
-    await shot(prefix + 'finale')
-    await postcard(prefix + 'postcard', () => (mobile ? click('#postcard') : press('p')))
-  }
-  try {
-    await page.goto(url)
-    await page.waitForFunction(() => document.querySelector('#db').textContent === '32')
-    await page.waitForTimeout(550)
-    await shot('title')
-    await click('#mix')
-    await click('[data-audio=voice]')
-    await click('#mix')
-    await click('#hop')
-    initial = await state()
-    await shot('aisle')
-    await benchmark('aisle')
-    await press('2')
-    await page.waitForTimeout(120)
-    await shot('camera-transition')
-    await benchmark('dev')
-    await shot('dev-cam-7-cast')
-    await press('3')
-    await benchmark('cutaway')
-    await shot('cutaway')
-    await press('4')
-    await benchmark('orbit')
-    await shot('orbit')
-    await seed({ route: 3, owned: [4, 4, 3, 2, 1, 0, 0, 0, 0, 0] })
-    await benchmark('nightRain')
-    await shot('night-rain')
-    // Observe decoded one-shots after the frame benchmarks without changing playback.
-    await page.addInitScript(() => {
-      const start = AudioBufferSourceNode.prototype.start
-      window.cues = []
-      const connect = DelayNode.prototype.connect
-      DelayNode.prototype.connect = function (gain, ...args) {
-        window.reflection = gain.gain
-        return connect.call(this, gain, ...args)
-      }
-      AudioBufferSourceNode.prototype.start = function (...args) {
-        if (!this.loop) window.cues.push([this.buffer.duration, this.playbackRate.value])
-        return start.apply(this, args)
-      }
-    })
-    await seed({})
-    await click('#mix')
-    await page.getByLabel('SFX volume').press('ArrowLeft')
-    assert.equal((await state()).levels[1], 79)
-    await click('#mix')
-    await click('#yell')
-    await press('Space')
-    for (let i = 0; i < 6; i++) await page.mouse.click(720, 430)
-    assert.ok(Number(await page.locator('#aura').innerText()) >= 8)
-    await click('#shop')
-    await click('[data-id="0"]')
-    assert.ok(parseInt(await page.locator('#db').innerText()) > 32)
-    await click('#close')
-    await page.locator('#echo').waitFor({ state: 'hidden' })
-    await page.keyboard.down('Space')
-    await page.waitForFunction(() => document.querySelector('#lungs span').textContent === 'RELEASE!')
-    await page.keyboard.up('Space')
-    assert.match(await page.locator('#burst').innerText(), /MEGA ECHO/)
-    for (const factor of [2, 3, 5]) {
-      await page.waitForFunction(() => document.querySelector('#echo').classList.contains('ready'))
-      await press('Space')
-      assert.match(await page.locator('#burst b').last().innerText(), new RegExp(factor + '× ECHO!'))
-    }
-    await page.waitForTimeout(420)
-    await shot('echo-return')
-    const pitches = await page.evaluate(() =>
-      window.cues.filter(([duration]) => duration < 0.7).map(([, rate]) => rate),
-    )
-    assert.equal(pitches.length, 3)
-    assert.ok(pitches[0] < pitches[1] && pitches[1] < pitches[2])
-    await click('#mix')
-    await click('[data-audio=mute]')
-    await click('#mix')
-    await click('#quality')
-    assert.match(await page.locator('#quality').innerText(), /720p/)
-    await click('#quality')
-    await click('#quality')
-    await page.mouse.move(720, 440)
-    await press('2')
-    await page.waitForTimeout(920)
-    await shot('side-eye')
-    await press('4')
-    assert.equal(await page.locator('#view').innerText(), 'Hype Orbit')
-    await page.reload()
-    assert.equal((await state()).owned[0], 1)
-    await click('#hop')
-    await seed({ owned: [0, 1, 0, 0, 0, 0, 0, 0, 0, 0] }, 120000)
-    assert.match(await page.locator('dialog strong').innerText(), /240 Aura/)
-    await click('#confirm')
-    await seed({ damage: 99 })
-    await press('2')
-    await press('Space')
-    assert.match(await page.locator('#prize').innerText(), /jackpot/)
-    await page.waitForTimeout(870)
-    await shot('jackpot')
-    await seed({ damage: 0, crash: 0, owned: [6, 6, 5, 3, 2, 0, 0, 0, 0, 0], earned: 12000, aura: 3400 })
-    await press('Space')
-    await page.waitForTimeout(240)
-    await shot('aisle-shockwave')
-    assert.ok(parseInt(await page.locator('#db').innerText()) >= 75)
-    await seed({ owned: [7, 8, 6, 5, 5, 4, 3, 2, 1, 1], earned: 300000, aura: 240000 })
-    await press('3')
-    await click('#shop')
-    await page.waitForTimeout(300)
-    await press('Space')
-    await page.waitForTimeout(145)
-    await shot('cutaway-upgrades')
-    await click('nav button:nth-child(2)')
-    await page.waitForTimeout(200)
-    await shot('upgrades')
-    await click('[data-id="0"]')
-    assert.match(await page.locator('[data-id="0"]').innerText(), /Owned/)
-    await click('nav button:nth-child(3)')
-    await click('[data-id="1"]')
-    await click('#confirm')
-    assert.equal(await page.locator('#route').innerText(), '12 TEAL')
-    await page.waitForTimeout(500)
-    await shot('all-aboard')
-    await page.locator('#doors').waitFor({ state: 'hidden' })
-    await click('[data-line="0"][data-choice="1"]')
-    await click('#confirm')
-    await page.reload()
-    assert.equal((await state()).route, 1)
-    assert.equal((await state()).perks[0], 1)
-    await click('#hop')
-    await seed({ route: 3, damage: 27, owned: [4, 4, 3, 2, 1, 0, 0, 0, 0, 0] })
-    await page.setViewportSize(phone)
-    await page.waitForTimeout(320)
-    await shot('mobile-portrait')
-    const yell = await page.locator('#yell').boundingBox()
-    await page.mouse.move(yell.x + 50, yell.y + 20)
-    await page.mouse.down()
-    await page.waitForTimeout(450)
-    await shot('mobile-inhale')
-    await page.waitForFunction(() => document.querySelector('#lungs span').textContent === 'RELEASE!')
-    await page.mouse.up()
-    assert.match(await page.locator('#burst').innerText(), /MEGA ECHO/)
-    await page.waitForTimeout(100)
-    await shot('mobile-overcharge')
-    await page.waitForTimeout(2200)
-    await click('#shop')
-    await page.waitForTimeout(230)
-    await shot('mobile-shop')
-    await click('nav button:nth-child(4)')
-    await shot('mobile-stats')
-    await page.reload()
-    await page.waitForTimeout(350)
-    await shot('mobile-title')
-    await press('Enter')
-    await page.locator('#yell').waitFor()
-    await page.setViewportSize(desktop)
-    await seed({ route: 1, owned: [0, 0, 0, 0, 0, 0, 1, 0, 0, 0] })
-    await press('3')
-    await page.locator('#stop.boarding-now').waitFor({ timeout: 12000 })
-    assert.match(await page.locator('#stop').innerText(), /GREEN & WRIGHT/)
-    await page.waitForTimeout(420)
-    const boarding = await page.evaluate(() => window.reflection.value)
-    await shot('teal-boarding')
-    await page.locator('#stop').filter({ hasText: 'ILLINI UNION' }).waitFor()
-    await press('1')
-    await page.waitForTimeout(600)
-    await shot('teal-chorus')
-    const closed = await page.evaluate(() => window.reflection.value)
-    assert.ok(boarding > 0 && closed > boarding * 2)
-    // MP3 decoding retains up to two extra frames of encoder padding in WebKit.
-    const sounds = await page.evaluate(() => window.cues.map(([duration]) => duration).filter((n) => n > 1))
-    assert.equal(sounds.length, 3)
-    for (const [i, seconds] of [1.1, 1.5, 3].entries()) assert.ok(Math.abs(sounds[i] - seconds) < 0.08)
-    await seed({ route: 2 })
-    await press('3')
-    await page.waitForTimeout(600)
-    await shot('gold-twilight')
-    await seed({ route: 4, owned: [0, 0, 0, 0, 0, 0, 1, 0, 0, 1] })
-    await page.waitForTimeout(300)
-    await shot('yellow-express')
-    await press('3')
-    await page.waitForTimeout(600)
-    await shot('flashmob')
-    await click('#shop')
-    await click('nav button:nth-child(4)')
-    assert.match(await page.locator('.hype').innerText(), /Bus Hype/)
-    await shot('hype')
-    await click('#export')
-    const field = page.getByLabel('Save string')
-    const exported = await field.inputValue()
-    assert.equal(JSON.parse(exported).version, 6)
-    await click('#confirm')
-    await seed({ aura: 22 })
-    await click('#shop')
-    await click('nav button:nth-child(4)')
-    await click('#import')
-    await field.fill('broken')
-    await click('#confirm')
-    assert.match(await page.locator('dialog strong').innerText(), /unchanged/)
-    await click('#confirm')
-    assert.equal((await state()).aura, 22)
-    await click('#import')
-    await field.fill(exported)
-    await click('#confirm')
-    await click('#confirm')
-    await page.locator('#hop').waitFor()
-    assert.equal((await state()).route, 4)
-    assert.equal((await state()).owned[9], 1)
-    await checkV7()
-    await checkV5()
-    await checkCabin(false)
-    await checkCabin(true)
-    await page.setViewportSize(desktop)
-    await seed({ voice: true, beat: false, sfx: false })
-    await page.waitForTimeout(650)
-    for (let i = 0; i < 5; i++) {
-      await press('Space')
-      await page.waitForTimeout(600)
-    }
-    const crew = await page.evaluate(() => window.cues.map(([, rate]) => rate))
-    assert.equal(crew.length, 5)
-    assert.equal(new Set(crew.slice(0, 4)).size, 4)
-    assert.equal(crew[0], crew[4])
-    // Advance only the long waits between events. All performance samples use the real display clock.
-    await page.clock.install()
-    await seed({ aura: 1000 })
-    const event = page.locator('#event')
-    for (const [i, label] of ['golden-event', 'hype-stop', 'act-casual'].entries()) {
-      if (i > 0) await seed({ gold: i, aura: 1000 })
-      await page.waitForTimeout(950)
-      await page.clock.fastForward(18100)
-      await event.waitFor({ state: 'visible' })
-      await shot(label)
-      if (i === 2) {
-        await press('Space')
-        await page.locator('#toast').filter({ hasText: 'Sneak Aura Jackpot' }).waitFor()
-        assert.equal(await page.locator('#aura').innerText(), '1.15K')
-      } else {
-        const point = await event.evaluate((b) => [
-          (parseFloat(b.style.getPropertyValue('--x')) * innerWidth) / 100,
-          (parseFloat(b.style.getPropertyValue('--y')) * innerHeight) / 100,
-        ])
-        await page.mouse.click(...point)
-        await event.waitFor({ state: 'hidden' })
-        assert.match(await page.locator('#buff').innerText(), i === 0 ? /7× FRENZY/ : /5× CLICKS/)
-      }
-    }
-    await click('#shop')
-    await click('nav button:nth-child(4)')
-    assert.match(await page.locator('#items').innerText(), /Sneak jackpots/)
-    await checkGL()
-    console.log(name, 'errors', errors.length)
-    await writeFile(
-      directory + '/' + name + '.json',
-      JSON.stringify({ results, errors: errors.length }, null, 2),
-    )
-    assert.equal(errors.length, 0)
-    return Object.values(results).every((sample) => sample.fps >= 60 && sample.maxMs < 25)
-  } finally {
-    await browser.close()
-  }
-}
-try {
-  // Name one engine to run it alone.
-  const only = process.argv[2]
-  for (const engine of [webkit, chromium].filter((e) => !only || e.name() === only)) {
-    if (!(await ride(engine))) {
-      console.error(engine.name() + ' below 60 FPS or missed a frame')
-      process.exitCode = 1
-    }
+    await writeFile(directory + '/pace.json', JSON.stringify(report, null, 2))
   }
 } finally {
-  await previewServer.close()
+  await Promise.all(Object.values(browsers).map((browser) => browser.close()))
+  await server.close()
 }
+console.log(failed ? failed + ' failed' : 'All clear')
+process.exitCode = failed ? 1 : 0

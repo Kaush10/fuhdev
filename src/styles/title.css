@@ -1,0 +1,268 @@
+/* Title: the logo, one big door, and the departures board under it. */
+body:not([data-screen='title']) :is(#title, #city),
+body.browsing :is(#title, #city),
+body:not([data-screen='intro']) #intro,
+body:not([data-screen='fight']) #arena {
+  display: none;
+}
+#title {
+  position: absolute;
+  left: 4.4%;
+  top: 50%;
+  width: min(39cqw, 66cqh, 620px);
+  transform: translateY(-50%);
+  text-align: center;
+}
+#title h1 {
+  position: relative;
+  width: 92%;
+  margin: 0 auto 1.6%;
+  container-type: inline-size;
+  pointer-events: none;
+}
+#title svg {
+  width: 100%;
+  overflow: visible;
+}
+#title h1 span {
+  position: absolute;
+  right: 2%;
+  bottom: 7%;
+  padding: 0.02em 0.34em 0.06em;
+  transform: rotate(-7deg) skewX(-8deg);
+  background: var(--alarm);
+  color: #fff;
+  font: 400 11.6cqw/0.86 var(--led);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  text-shadow: 0 0.07em #96180f;
+  box-shadow:
+    inset 0 0.06em #ff8d73,
+    0 0.1em #96180f,
+    0 0 0 0.09em var(--case),
+    0 0.17em 0 0.09em var(--case);
+}
+#hop {
+  width: calc(100% - 8px);
+  font-size: clamp(32px, 3.1cqw, 48px);
+}
+#progress {
+  position: relative;
+  z-index: 1;
+  margin: 22px 4px 0;
+  padding: 7px 11px 8px;
+  border-radius: 5px 5px 0 0;
+  background: color-mix(in srgb, var(--route) 88%, #fff);
+  color: var(--ink);
+  font: 400 clamp(18px, 1.6cqw, 25px) / 1 var(--led);
+  letter-spacing: 0.03em;
+}
+#departures {
+  margin: 0 4px;
+  padding: 5px;
+  border-radius: 0 0 5px 5px;
+  background: var(--glass);
+  box-shadow:
+    0 0 0 4px var(--case),
+    0 6px 0 4px #0a0d2099;
+}
+#departures button {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  width: 100%;
+  padding: 6px 11px 8px;
+  color: var(--lamp);
+  font: 400 clamp(20px, 1.75cqw, 27px) / 1 var(--led);
+  letter-spacing: 0.02em;
+  text-align: left;
+}
+#departures button + button {
+  border-top: 1px solid #3a2116;
+}
+#departures em {
+  color: #fff3b0;
+  font-size: 0.86em;
+  white-space: nowrap;
+}
+#departures button:is(:hover, :focus-visible) {
+  background: var(--lamp);
+  color: var(--glass);
+}
+#departures button:is(:hover, :focus-visible) em {
+  color: inherit;
+}
+#city {
+  position: absolute;
+  right: var(--pad);
+  bottom: calc(var(--pad) + 4px);
+  font: 400 20px/1 var(--led);
+  letter-spacing: 0.05em;
+  text-shadow: var(--outline);
+  pointer-events: none;
+}
+#city b {
+  color: var(--stop);
+}
+@container (max-width: 760px) or (aspect-ratio < 1) {
+  #title {
+    inset: 0;
+    width: auto;
+    transform: none;
+    pointer-events: none;
+  }
+  #title h1 {
+    position: absolute;
+    top: max(env(safe-area-inset-top), 3.4%);
+    left: 50%;
+    width: min(84%, 37cqh);
+    translate: -50%;
+  }
+  #menu {
+    position: absolute;
+    inset: auto var(--pad) max(env(safe-area-inset-bottom), var(--pad));
+    max-width: 520px;
+    margin: auto;
+    pointer-events: auto;
+  }
+  #hop {
+    font-size: clamp(32px, 9.6cqw, 46px);
+  }
+  #departures {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1px;
+    padding: 4px;
+  }
+  #departures button {
+    display: block;
+    padding: 7px 8px 8px;
+    font-size: clamp(18px, 5.2cqw, 22px);
+    line-height: 0.92;
+  }
+  #departures button:nth-child(n) {
+    border: 0;
+    background: #2a160e;
+  }
+  #departures em {
+    display: block;
+    margin-top: 4px;
+  }
+  #city {
+    display: none;
+  }
+}
+@container (max-height: 600px) {
+  #progress {
+    margin-top: 16px;
+    padding: 4px 9px 5px;
+    font-size: 17px;
+  }
+  #hop {
+    padding-block: 0.36em 0.34em;
+  }
+  #departures button {
+    padding-block: 4px 5px;
+  }
+}
+
+/* The cold open plays inside a letterbox. */
+#intro {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border: solid var(--case);
+  border-width: 9cqh 0 13cqh;
+  pointer-events: none;
+}
+[data-screen='intro'] #caption {
+  bottom: calc(6.5cqh - 18px);
+  background: none;
+  font-size: clamp(20px, 2.1cqw, 28px);
+}
+#skip {
+  position: absolute;
+  top: calc(-4.5cqh - 22px);
+  right: var(--pad);
+  pointer-events: auto;
+}
+#answer {
+  position: absolute;
+  left: 50%;
+  bottom: -5cqh;
+  translate: -50%;
+  font-size: clamp(36px, 4.3cqw, 62px);
+  pointer-events: auto;
+  animation: urge 0.5s steps(2) infinite;
+}
+#answer small {
+  display: block;
+  margin-top: 0.28em;
+  font: 700 clamp(15px, 1.4cqw, 20px) / 1 'Barlow Condensed';
+  letter-spacing: 0.09em;
+}
+/* Under his chin, clear of all seven faces and the finger he is pointing. */
+#pow {
+  position: absolute;
+  left: 27%;
+  top: 68%;
+  padding: 0.74em 1.3em 0.94em;
+  translate: -50%;
+  color: var(--ink);
+  font: 400 clamp(28px, 3.7cqw, 58px) / 0.86 var(--led);
+  text-align: center;
+  text-transform: uppercase;
+  white-space: nowrap;
+  animation: blast 0.16s steps(3);
+}
+#pow::before,
+#pow::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--case);
+  clip-path: polygon(3% 22%, 12% 24%, 10% 6%, 22% 15%, 28% 1%, 37% 13%, 47% 0, 55% 13%, 66% 2%, 72% 15%, 86% 5%, 86% 22%, 99% 20%, 92% 38%, 100% 50%, 92% 62%, 98% 80%, 86% 78%, 83% 93%, 70% 84%, 61% 87%, 53% 100%, 46% 86%, 33% 95%, 28% 83%, 13% 92%, 14% 77%, 2% 80%, 8% 61%, 0 48%, 8% 37%);
+}
+#pow::after {
+  inset: 7px 9px 9px;
+  background: linear-gradient(#fff9de 0 46%, var(--stop) 46%);
+}
+#pow span,
+#pow b {
+  display: block;
+}
+#pow b {
+  color: var(--alarm);
+  font-size: 1.42em;
+  -webkit-text-stroke: 0.02em var(--ink);
+}
+@keyframes blast {
+  from {
+    scale: 0.3;
+    rotate: -9deg;
+  }
+}
+@keyframes urge {
+  to {
+    scale: 1.035;
+  }
+}
+@container (aspect-ratio < 1) {
+  #intro {
+    border-width: 8cqh 0 15cqh;
+  }
+  #skip {
+    top: calc(-4cqh - 20px);
+  }
+  #pow {
+    left: 50%;
+    top: 4%;
+    font-size: clamp(27px, 9.2cqw, 60px);
+    padding-inline: 0.95em;
+  }
+  #answer {
+    font-size: clamp(36px, 11cqw, 70px);
+  }
+}

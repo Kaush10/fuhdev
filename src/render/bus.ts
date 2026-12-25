@@ -2,13 +2,19 @@ import * as T from 'three'
 import { box, canvas, decal, group, panel, weld } from './blocks'
 import { center, plate } from './glyphs'
 import { prints } from './prints'
-import { stops, type Trip } from '../route'
+import { lap, stops, type Trip } from '../route'
 import { routes } from '../data/economy'
 import { toys } from './toys'
 import { cabinGear } from './gear'
+import { cockpit, wiper } from './cockpit'
+import { rack } from './rack'
 import { rearview } from './passengers'
 import type { Moment } from './effects'
-import type { goldenEvents, Ride } from '../game'
+import type { Golden } from '../driver'
+import { type Ride } from '../game'
+
+// Which half of the bus the current camera can see.
+export type Shot = { outside: boolean; rear: boolean; ahead: boolean; portrait: boolean }
 
 const navy = 0x142749,
   steel = 0xa2c5d9,
@@ -40,14 +46,19 @@ const placards = {
   near: ['roommate', 'hearing', 'lost', 'map', 'illini'],
 } as const
 // What the destination sign adds after each yell, by volume tier.
-export const complaints = [
+const complaints = [
   'QUIET RIDE',
   'SHHHHHH!',
   'INDOOR VOICES',
   'MIND THE GLASS',
   'BUS IS SCARED',
-  'DRIVER HAS QUIT',
   'URBANA SAYS HI',
+  'ALTGELD CRACKED',
+  'SEISMIC EVENT',
+  'I-74 IS SHUT',
+  'ALERT: DEV',
+  'NASA CALLED',
+  'GRAVITY OFF',
 ]
 
 export function interior(bus: T.Group, dev: T.Group) {
@@ -190,6 +201,9 @@ export function interior(bus: T.Group, dev: T.Group) {
   panel(speaker, plate('JBL', '#ffffff', '#ff4825', 1), 0.155, 0.083, 0, 0, 0.18, true)
   const { mirror, glance } = rearview(roof)
   const gear = cabinGear(bus, seats)
+  const drive = cockpit(bus)
+  const cab = bus.children.at(-1)!
+  const blade = wiper(bus, 0, 1.36, -6.2, 1.3)
   const cord = group(bus)
   const string = group(bus)
   box(string, 0xffdc17, 0, -0.5, 0, 0.044, 1, 0.049, true)
@@ -229,6 +243,7 @@ export function interior(bus: T.Group, dev: T.Group) {
   box(chassis, 0xff7826, 2.56, -0.52, 0, 0.04, 0.11, 13, true)
   box(chassis, shell, 0, 4.02, 0, 5.1, 0.26, 13)
   box(chassis, 0x1160a8, 2.56, 3.91, 0, 0.05, 0.17, 13)
+  const shelf = rack(bus, roof, chassis)
   const wheels = [-1, 1].map((side) => {
     const wheel = group(chassis, 0, -0.66, side * 4.38)
     box(chassis, 0x164898, 2.47, 1.99, side * 6.43, 0.18, 3.99, 0.17)
@@ -241,26 +256,6 @@ export function interior(bus: T.Group, dev: T.Group) {
     box(wheel, steel, 2.85, 0.243, 0, 0.061, 0.094, 0.09)
     return wheel
   })
-  const cab = group(chassis, 0, 0, 5.45)
-  // Driver in profile, looking through the windshield.
-  box(cab, navy, 0, 0.6, -1, 0.93, 1.2, 0.85)
-  box(cab, 0x2055a2, 0, 1.68, -1, 0.79, 1.01, 0.62)
-  box(cab, 0xb86a42, 0, 2.51, -0.94, 0.73, 0.73, 0.71)
-  box(cab, 0x23162a, 0.37, 2.53, -0.72, 0.035, 0.089, 0.071)
-  box(cab, 0x23162a, 0, 2.35, -0.571, 0.51, 0.069, 0.051)
-  box(cab, navy, 0, 2.866, -0.96, 0.81, 0.23, 0.79)
-  box(cab, 0x2055a2, 0, 2.77, -0.52, 0.81, 0.071, 0.34)
-  box(cab, 0x2055a2, 0.405, 1.92, -0.72, 0.25, 0.31, 0.68)
-  box(cab, 0xb86a42, 0.405, 1.92, -0.257, 0.22, 0.224, 0.34)
-  box(cab, navy, 0, 0.658, 0.194, 2.1, 1.29, 0.638)
-  box(cab, 0x2e5176, 0, 1.364, 0.146, 2.1, 0.16, 0.757)
-  box(cab, 0x1b3555, 0.739, 1.794, -0.317, 0.344, 0.781, 0.492)
-  box(cab, 0x4fe4d5, 0.934, 2.06, -0.317, 0.047, 0.313, 0.381, true)
-  box(cab, 0xffb323, 0.938, 1.733, -0.317, 0.052, 0.066, 0.288, true)
-  for (const z of [-0.93, 0.945]) {
-    box(cab, steel, 1.73, 1.97, z, 0.083, 3.86, 0.078)
-    box(cab, gold, 1.73, 1.7, z, 0.115, 1.52, 0.1)
-  }
   const fleet = canvas(100, 13)
   fleet.fillStyle = '#1552a6'
   fleet.fillRect(0, 0, 100, 13)
@@ -306,30 +301,32 @@ export function interior(bus: T.Group, dev: T.Group) {
   const here = group(near, 2.185, 3.304, 0)
   box(here, 0xff3b24, 0, 0, 0, 0.02, 0.115, 0.115, true)
   box(here, 0xfff2c4, -0.012, 0, 0, 0.02, 0.05, 0.05, true)
-  function frame(
-    m: Moment,
-    s: Ride,
-    cut: boolean,
-    close: boolean,
-    golden: ReturnType<typeof goldenEvents>,
-    portrait: boolean,
-    trip: Trip,
-  ) {
+  function frame(m: Moment, s: Ride, shot: Shot, golden: Golden, trip: Trip) {
     const { t, dt, level, hit, pulse, mega, shock } = m
     const { active: event, time: remaining } = golden
+    const { outside: cut, rear: close, ahead, portrait } = shot
     chassis.visible = cut
     roof.visible = near.visible = !cut
-    rails.visible = marquee.visible = !close
+    rails.visible = !close
+    marquee.visible = !close && !ahead
     marquee.position.z = portrait ? 0.909 : 1.558
     if (!cut && !close) glance(t, s, golden.heat, event === 2, portrait, pulse)
-    mirror.visible = seats.visible = !close
+    mirror.visible = !close && !ahead
+    seats.visible = !close
+    cab.visible = cut || ahead
+    const { weather } = routes[s.route]
+    const wet = weather === 'rain' || weather === 'storm' || weather === 'snow'
+    if (cab.visible) drive(t, wet, trip.speed, event === 2 || golden.heat >= 2 ? 1 : 0)
+    blade.visible = wet && !cut
+    blade.rotation.z = Math.sin(t * 2.6) * 1.05
     gear(s, pulse, hit)
+    shelf(s, t, pulse, hit, cut, close, ahead)
     if (cut) {
       line.offset.y = 1 - (s.route + 1) / routes.length
       for (const wheel of wheels) wheel.rotation.x = trip.distance / 0.67
     }
     for (const { door, side } of doors) door.position.z = 5.22 + side * (0.47 + trip.doors * 0.75)
-    cord.visible = string.visible = !close
+    cord.visible = string.visible = !close && !ahead
     if (cord.visible) {
       const tug = Math.max(0, s.pull - 2.43) / 0.57
       const drop = Math.sin(tug * Math.PI) * tug * 0.482
@@ -367,12 +364,12 @@ export function interior(bus: T.Group, dev: T.Group) {
       s.strap.rotation.x = s.swing
       s.strap.rotation.z = s.swing * 0.42 * Math.sin(t * 5 + s.z)
     }
-    if (cut || close) return
+    if (cut || close || ahead) return
     const chant = s.encore > 0 && Math.sin(t * 9) > -0.2
-    const row = chant ? messages.length - 1 : hit > 0.12 && level > 0 ? stops.length + level : trip.stop
+    const row = chant ? messages.length - 1 : hit > 0.12 && m.tier > 0 ? stops.length + m.tier : trip.stop
     map.offset.y = 1 - (row + 1) / messages.length
     here.visible = trip.boarding || Math.sin(t * 6) > -0.5
-    here.position.z = 2.58 + ((8.5 + 12 * trip.stop) / 100 - 0.5) * 2.2
+    here.position.z = 2.58 + ((8.5 + 12 * (trip.stop % lap)) / 100 - 0.5) * 2.2
   }
   return { frame, eventTargets, props }
 }

@@ -5,12 +5,14 @@ import { measure, write } from './glyphs'
 import type { Ride } from '../game'
 
 // The meter climbs cyan, green, yellow, red. The wave down the aisle matches it.
-export const tierColors = [0x6ffbff, 0x6ffbff, 0x6dffb0, 0xffe02f, 0xff9c2a, 0xff5a3c, 0xff48a8]
+export const tierColors = [
+  0x6ffbff, 0x6ffbff, 0x6dffb0, 0xffe02f, 0xffb52a, 0xff8a2a, 0xff5a3c, 0xff4a78, 0xff48a8, 0xe05cff, 0xa87bff, 0xfff3b0,
+]
 const front = 2.9,
   glass = -6.14,
   speed = 24.5
 
-export type Shock = {
+type Shock = {
   z: number
   power: number
   fired: boolean
@@ -19,7 +21,9 @@ export type Shock = {
 export type Moment = {
   t: number
   dt: number
+  // Visual force, 0 to 6, and the loudness tier behind it, 0 to 11.
   level: number
+  tier: number
   hit: number
   pulse: number
   inhale: number
@@ -43,7 +47,7 @@ function brackets() {
   return mergeGeometries(pieces)
 }
 
-export function effects(bus: T.Group, reduced: boolean) {
+export function effects(bus: T.Group, calm: () => boolean) {
   const arc = brackets()
   const rings = Array.from({ length: 5 }, () => {
     const ring = new T.Mesh(arc, new T.MeshBasicMaterial())
@@ -131,7 +135,8 @@ export function effects(bus: T.Group, reduced: boolean) {
     const a = (i * Math.PI) / 32
     box(blast, i % 4 ? 0xffd21f : 0xffffeb, Math.cos(a), Math.sin(a), 0, 0.064, 0.085, 0.075, true, a)
   }
-  const returns = [2, 3, 5, 4, 6, 10].map((n) => caption(n + '×'))
+  const steps = [2, 3, 5, 7]
+  const returns = [...steps, ...steps.map((n) => n * 2)].map((n) => caption(n + '×'))
   let shower = 0,
     previous = front,
     called = false
@@ -164,6 +169,7 @@ export function effects(bus: T.Group, reduced: boolean) {
       dt: number,
       s: Ride,
       level: number,
+      color: number,
       echo: number,
       cam: number,
       next: number,
@@ -199,8 +205,8 @@ export function effects(bus: T.Group, reduced: boolean) {
       const back = Math.min(1, (echo - bounce) / (1 - bounce))
       const { wave, waveTint } = cabin
       if (shock.z > glass - 1.5) {
-        wave.value.set(shock.z, reduced ? 0 : (0.014 + level * 0.017) * shock.power, 0.34 + level * 0.1)
-        waveTint.value.setHex(tierColors[level])
+        wave.value.set(shock.z, calm() ? 0 : (0.014 + level * 0.017) * shock.power, 0.34 + level * 0.1)
+        waveTint.value.setHex(color)
       } else if (returning) {
         wave.value.set(glass + back * 8.62, 0, 0.3)
         waveTint.value.setHex(0x82ffbc)
@@ -211,25 +217,25 @@ export function effects(bus: T.Group, reduced: boolean) {
       // The wave reaches the glass just past halfway and arrives up front on the tap beat.
       const count = burst ? 5 : 1 + Math.ceil(level * 0.7)
       for (let i = 0; i < rings.length; i++) {
-        const { g, color } = rings[i]
+        const { g, color: ink } = rings[i]
         const travel = i ? age * 2.84 - i * 0.115 : echo / bounce
         const z = 2.48 - 8.62 * travel
         g.visible = travel >= 0 && travel <= 1 && i < count && (cam === 2 || z < eye - 2.7)
         if (!g.visible) continue
-        color.setHex(i % 2 ? 0xfffbe0 : tierColors[level])
+        ink.setHex(i % 2 ? 0xfffbe0 : color)
         g.position.set(0, 1.947 + 0.5 * travel, z)
         g.rotation.y = cam === 2 ? 0.5 : 0
         g.scale.setScalar((0.62 + travel * 0.7 + level * 0.115 + i * 0.05) * (burst ? 1.2 : 1))
       }
       rebound.visible = returning
-      const activeTag = returns[(s.encore ? 3 : 0) + (next === 2 ? 0 : next === 3 ? 1 : 2)]
+      const activeTag = returns[(s.encore ? steps.length : 0) + steps.indexOf(next)]
       for (const tag of returns) tag.visible = returning && tag === activeTag
       if (returning) {
         const z = glass + back * 8.62
         rebound.position.set(0, 2.665 - 0.718 * back, z)
         rebound.rotation.set(0, cam === 2 ? 0.56 : 0, -t * 3.7)
         rebound.scale.setScalar(1.07 + 0.22 * back + 0.14 * Math.sin(Math.PI * back))
-        pulse.color.setHex(echo >= 1 ? 0x31ff85 : next === 5 ? 0xffaa23 : 0x2bedff)
+        pulse.color.setHex(echo >= 1 ? 0x31ff85 : next >= 5 ? 0xffaa23 : 0x2bedff)
         activeTag.position.set(0, rebound.position.y - 0.91, z)
       }
       // From Window Wrecker up, every yell also blows loose homework down the aisle.

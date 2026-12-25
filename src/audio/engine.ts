@@ -1,209 +1,261 @@
-import { tier, type Ride } from '../game'
-import bell from './bell.mp3'
-import doors from './doors.mp3'
-import engine from './engine.mp3'
-import chime from './chime.mp3'
-import cheers from './crowd.mp3'
-import track from './transfer.mp3'
-import type { Cue } from '../route'
+import type { Track, Weather } from '../data/economy'
+import type { Ride, Yell } from '../game'
+import { force, tier } from '../game'
+import { captions, clips, names, tracks, type Clip } from './clips'
 import jay from './crew0.mp3'
 import cam from './crew1.mp3'
 import mo from './crew2.mp3'
 import z from './crew3.mp3'
 
-// All four calls use the spoken line “Fuh you Dave!”
-const crew = ['jay', 'cam', 'mo', 'z'] as const
-const files = { bell, doors, engine, chime, crowd: cheers, jay, cam, mo, z }
-const rates = [1.08, 1.03, 1.15, 1.1]
+const local: Partial<Record<Clip, string>> = { crew0: jay, crew1: cam, crew2: mo, crew3: z }
+const url = (name: Clip) => local[name] ?? './audio/v2/' + name + '.mp3'
+const calls: Clip[] = ['crew0', 'crew1', 'crew2', 'crew3']
+const megas: Clip[] = ['crew-mega-0', 'crew-mega-1', 'crew-mega-2', 'crew-mega-3']
+const pitch = [1.08, 1.03, 1.15, 1.1]
+// Channel trims, so every slider at 80 is a balanced mix.
+const trim = [1, 1.05, 0.8, 0.42, 0.5]
 
-export function audioEngine(s: Ride) {
-  let loopStart = -1
-  let ctx: AudioContext
-  let main: GainNode, voice: GainNode, effects: GainNode, music: GainNode, echo: GainNode
-  let filter: BiquadFilterNode, noise: AudioBuffer
-  let lastCrowd = -1
-  const clips: Partial<Record<keyof typeof files, AudioBuffer>> = {}
-  let bass: BiquadFilterNode
+type Options = { gain?: number; rate?: number; delay?: number; pan?: number }
 
-  function mix(level: number) {
-    if (!main) return
-    const now = ctx.currentTime
-    main.gain.setTargetAtTime(s.mute ? 0 : 0.61, now, 0.01)
-    voice.gain.setTargetAtTime(s.voice ? s.levels[0] / 100 : 0, now, 0.01)
-    effects.gain.setTargetAtTime(s.sfx ? s.levels[1] / 80 : 0, now, 0.01)
-    music.gain.setTargetAtTime(s.beat ? ((0.19 + level * 0.026) * s.levels[2]) / 65 : 0, now, 0.05)
-    filter.frequency.setTargetAtTime(950 + level * 1850 + s.owned[2] * 380, now, 0.15)
-    bass.gain.setTargetAtTime(level * 1.3 + (s.owned[4] ? 4 : 0), now, 0.05)
-    echo.gain.setTargetAtTime(s.lapTime % 12 >= 10 ? 0.038 : 0.14 + level * 0.019, now, 0.04)
+export function audioEngine(s: Ride, subtitle: (who: string, words: string, seconds: number) => void) {
+  let ctx: AudioContext | undefined
+  let main: GainNode, filter: BiquadFilterNode, shelf: BiquadFilterNode, echo: GainNode
+  let rain: GainNode, motor: GainNode, pistons: OscillatorNode[]
+  const bus: GainNode[] = []
+  const bytes = new Map<Clip, Promise<ArrayBuffer>>()
+  const buffers = new Map<Clip, Promise<AudioBuffer | undefined>>()
+  const ready = new Map<Clip, AudioBuffer>()
+  let wanted: Track = 'sunset',
+    playing: { track: Track; started: number; fader: GainNode; source: AudioBufferSourceNode } | undefined
+  let line: { until: number; rank: number; source: AudioBufferSourceNode; caption: number } | undefined
+  let lastRoar = 0
+
+  const fetchBytes = (name: Clip) => {
+    if (!bytes.has(name)) bytes.set(name, fetch(url(name)).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status))))
+    return bytes.get(name)!
   }
-  async function unlock(level: number) {
-    try {
-      if (ctx) {
-        if (ctx.state !== 'running') await ctx.resume()
-        return
-      }
-      ctx = new AudioContext()
-      main = ctx.createGain()
-      main.connect(ctx.createDynamicsCompressor()).connect(ctx.destination)
-      voice = ctx.createGain()
-      voice.connect(main)
-      effects = ctx.createGain()
-      bass = ctx.createBiquadFilter()
-      bass.type = 'lowshelf'
-      bass.frequency.value = 155
-      effects.connect(bass).connect(main)
-      const delay = ctx.createDelay()
-      delay.delayTime.value = 0.091
-      echo = ctx.createGain()
-      voice.connect(delay)
-      effects.connect(delay).connect(echo).connect(main)
-      music = ctx.createGain()
-      filter = ctx.createBiquadFilter()
-      filter.connect(music).connect(main)
-      noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
-      const samples = noise.getChannelData(0)
-      for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1
-      mix(level)
-      await ctx.resume()
-      const decode = async (url: string) => ctx.decodeAudioData(await (await fetch(url)).arrayBuffer())
-      await Promise.allSettled(
-        (Object.keys(files) as (keyof typeof files)[]).map(async (key) => {
-          clips[key] = await decode(files[key])
-        }),
+  // The network and the decoder can both say no. A clip that fails stays silent and the ride goes on.
+  function decode(name: Clip) {
+    if (!buffers.has(name))
+      buffers.set(
+        name,
+        fetchBytes(name)
+          .then((data) => ctx!.decodeAudioData(data))
+          .then((buffer) => {
+            bytes.delete(name)
+            ready.set(name, buffer)
+            return buffer
+          })
+          .catch(() => undefined),
       )
-      const loop = ctx.createBufferSource()
-      loop.buffer = await decode(track)
+    return buffers.get(name)!
+  }
+  const inBucket = (bucket: string) => names.filter((name) => clips[name].bucket === bucket)
+  // Three at a time keeps decoding off the frame budget.
+  async function load(bucket: 'boot' | 'ride' | 'fight') {
+    if (!ctx) return
+    const queue = inBucket(bucket)
+    await Promise.all(
+      [0, 1, 2].map(async () => {
+        for (let name = queue.shift(); name; name = queue.shift()) await decode(name)
+      }),
+    )
+  }
+  for (const name of inBucket('boot')) fetchBytes(name).catch(() => bytes.delete(name))
+
+  function mix(level = tier(s.peak)) {
+    if (!ctx) return
+    const now = ctx.currentTime
+    const shown = force(level)
+    main.gain.setTargetAtTime(s.mute ? 0 : 0.7, now, 0.01)
+    bus.forEach((node, i) => node.gain.setTargetAtTime(s.on[i] ? (trim[i] * s.levels[i]) / 80 : 0, now, 0.03))
+    filter.frequency.setTargetAtTime(Math.min(18000, 1500 + shown * 2400 + s.owned[2] * 300), now, 0.15)
+    shelf.gain.setTargetAtTime(shown * 1.1 + (s.owned[4] ? 3 : 0), now, 0.05)
+    echo.gain.setTargetAtTime(0.13 + shown * 0.02, now, 0.04)
+  }
+  function wire() {
+    ctx = new AudioContext()
+    main = ctx.createGain()
+    main.connect(ctx.createDynamicsCompressor()).connect(ctx.destination)
+    for (let i = 0; i < trim.length; i++) bus.push(ctx.createGain())
+    const [crew, dev, sfx, music, ambience] = bus
+    shelf = ctx.createBiquadFilter()
+    shelf.type = 'lowshelf'
+    shelf.frequency.value = 155
+    filter = ctx.createBiquadFilter()
+    const delay = ctx.createDelay()
+    delay.delayTime.value = 0.091
+    echo = ctx.createGain()
+    delay.connect(echo).connect(main)
+    crew.connect(delay)
+    crew.connect(main)
+    dev.connect(main)
+    sfx.connect(shelf).connect(main)
+    filter.connect(music).connect(main)
+    ambience.connect(main)
+    // The engine idles as two low oscillators and climbs with the bus.
+    rain = ctx.createGain()
+    rain.gain.value = 0
+    rain.connect(ambience)
+    motor = ctx.createGain()
+    motor.gain.value = 0
+    const muffle = ctx.createBiquadFilter()
+    muffle.frequency.value = 190
+    muffle.connect(motor).connect(ambience)
+    pistons = [41, 61.7].map((frequency) => {
+      const piston = ctx!.createOscillator()
+      piston.type = 'sawtooth'
+      piston.frequency.value = frequency
+      piston.connect(muffle)
+      piston.start()
+      return piston
+    })
+    void decode('amb-rain').then((buffer) => {
+      if (!buffer) return
+      const loop = ctx!.createBufferSource()
+      loop.buffer = buffer
       loop.loop = true
-      loop.connect(filter)
-      loop.loopEnd = 20
-      loopStart = ctx.currentTime
-      loop.start(loopStart)
+      loop.connect(rain)
+      loop.start()
+    })
+  }
+  // Browsers only start audio inside a tap, so every entry point calls this.
+  async function unlock() {
+    try {
+      if (!ctx) {
+        wire()
+        mix()
+        void music(wanted)
+        void load('boot').then(() => load('ride'))
+      }
+      if (ctx!.state !== 'running') await ctx!.resume()
     } catch {
-      return
+      // No sound card, or the tap did not count. The next one tries again.
     }
   }
-  function play(key: keyof typeof clips, gain: number, rate = 1, delay = 0, spoken = false) {
-    const buffer = clips[key]
-    if (!buffer || s.mute || !(spoken ? s.voice && s.levels[0] : s.sfx && s.levels[1])) return
+  // Settles once these clips can play on cue, or right away when there is no sound to wait for.
+  async function warm(...cues: Clip[]) {
+    if (ctx) await Promise.all(cues.map(decode))
+  }
+  function play(name: Clip, options: Options = {}) {
+    if (!ctx) return
+    const buffer = ready.get(name)
+    if (!buffer) {
+      // Not decoded yet: jump the queue, and still play it if that takes no longer than a blink.
+      const asked = ctx.currentTime
+      void decode(name).then((late) => late && ctx!.currentTime - asked < 0.4 && play(name, options))
+      return
+    }
+    const { gain = 1, rate = 1, delay = 0, pan = 0 } = options
     const source = ctx.createBufferSource()
     const send = ctx.createGain()
     source.buffer = buffer
     source.playbackRate.value = rate
     send.gain.value = gain
-    source.connect(send).connect(spoken ? voice : effects)
+    if (pan) {
+      const side = ctx.createStereoPanner()
+      side.pan.value = pan
+      source.connect(send).connect(side).connect(bus[clips[name].channel])
+    } else source.connect(send).connect(bus[clips[name].channel])
     source.start(ctx.currentTime + delay)
+    return source
   }
-  function sound(
-    from: number,
-    to: number,
-    duration: number,
-    gain: number,
-    delay = 0,
-    type: OscillatorType | 'noise' = 'sine',
-    formant = 0,
-  ) {
-    if (!ctx || s.mute || !s.sfx) return
-    const t = ctx.currentTime + delay
-    const envelope = ctx.createGain()
-    envelope.gain.setValueAtTime(0, t)
-    envelope.gain.linearRampToValueAtTime(gain, t + 0.012)
-    envelope.gain.exponentialRampToValueAtTime(0.0001, t + duration)
-    envelope.connect(effects)
-    const source = type === 'noise' ? ctx.createBufferSource() : ctx.createOscillator()
-    if (source instanceof OscillatorNode) {
-      source.type = type as OscillatorType
-      source.frequency.setValueAtTime(from, t)
-      source.frequency.exponentialRampToValueAtTime(to, t + duration)
-    } else source.buffer = noise
-    if (formant) {
-      const band = ctx.createBiquadFilter()
-      band.type = 'bandpass'
-      band.frequency.value = formant
-      band.Q.value = 4
-      if (s.owned[5]) {
-        const crunch = ctx.createWaveShaper()
-        crunch.curve = Float32Array.from({ length: 129 }, (_, i) => Math.tanh((i - 64) / 13))
-        source.connect(band).connect(crunch).connect(envelope)
-      } else source.connect(band).connect(envelope)
-    } else source.connect(envelope)
-    source.start(t)
-    source.stop(t + duration)
+  // Dev, the driver and the announcer share one mouth. A higher rank cuts in, the rest wait their turn.
+  async function say(name: Clip, rank = 1, delay = 0) {
+    if (!ctx) return
+    const spoken = captions[name]
+    const buffer = await decode(name)
+    if (!buffer) return
+    const starts = ctx.currentTime + delay
+    if (line && line.until > starts) {
+      if (rank < line.rank) return
+      line.source.stop()
+      clearTimeout(line.caption)
+    }
+    const source = play(name, { delay })
+    if (!source) return
+    const caption = window.setTimeout(() => spoken && subtitle(...spoken, buffer.duration + 0.4), delay * 1000)
+    line = { until: starts + buffer.duration * 0.85, rank, source, caption }
   }
-  function shout(db: number, mega: boolean, echo: number, lead: number | undefined, groove: number) {
-    const level = tier(db)
-    mix(level)
-    const power = (0.087 + level * 0.048) * (mega ? 1.35 : 1) * (echo > 1 ? 1.18 : 1)
-    if (echo > 1) play('chime', 0.48, echo === 2 ? 1 : echo === 3 ? 1.28 : 1.63)
-    const now = performance.now() / 1000
-    if (lead !== undefined) {
-      play(crew[lead], 0.8 + level * 0.065 + (mega ? 0.15 : 0), rates[lead] * (mega ? 0.93 : 1), 0, true)
+  // Soundboard taps decode on demand and always cut the previous pad off.
+  let pad: AudioBufferSourceNode | undefined
+  async function preview(name: Clip) {
+    await unlock()
+    await decode(name)
+    pad?.stop()
+    pad = play(name)
+    const spoken = captions[name]
+    if (spoken) subtitle(...spoken, 2.6)
+  }
+  async function music(track: Track) {
+    wanted = track
+    if (!ctx || playing?.track === track) return
+    const { clip, from, to } = tracks[track]
+    const buffer = await decode(clip)
+    if (!buffer || wanted !== track || playing?.track === track) return
+    const source = ctx.createBufferSource()
+    const fader = ctx.createGain()
+    source.buffer = buffer
+    source.loop = true
+    source.loopStart = from
+    source.loopEnd = to
+    source.connect(fader).connect(filter)
+    const started = ctx.currentTime + 0.03
+    fader.gain.setValueAtTime(0, started)
+    fader.gain.linearRampToValueAtTime(1, started + 0.4)
+    source.start(started, from)
+    if (playing) {
+      playing.fader.gain.setTargetAtTime(0, started, 0.12)
+      playing.source.stop(started + 0.8)
     }
-    sound(128 + level * 4, level >= 2 ? 34 : 71, 0.236 + 0.036 * level, power * (mega ? 1.84 : 1.32))
-    if (level >= 1 || echo > 1) {
-      for (let i = 0; i < level + 1; i++)
-        sound(0, 0, 0.089, power * 0.58, 0.089 + i * 0.037, 'noise', i % 2 ? 736 : 249)
-    }
-    if (level >= 2 || s.owned[1]) {
-      for (let i = 0; i < level + 1; i++) {
-        sound(
-          173 + Math.random() * 85,
-          123 + Math.random() * 30,
-          0.67,
-          power * 0.47,
-          0.21 + i * 0.032,
-          'sawtooth',
-          490,
-        )
-      }
-    }
-    if (
-      clips.crowd &&
-      s.sfx &&
-      !s.mute &&
-      (groove || level >= 2 || mega || s.owned[1] || echo > 1) &&
-      now - lastCrowd > (groove ? 0.42 : 1.09)
-    ) {
-      lastCrowd = now
-      play(
-        'crowd',
-        0.42 + level * 0.167 + (groove ? 0.46 : echo > 1 ? 0.31 : 0),
-        groove ? 1.23 : 1.09 - Math.random() * 0.19,
-        groove ? 0 : 0.24,
-      )
-    }
+    playing = { track, started, fader, source }
   }
   return {
     unlock,
+    load,
+    warm,
     mix,
-    shout,
+    play,
+    say,
+    preview,
+    music,
+    get bpm() {
+      return tracks[playing?.track ?? wanted].bpm
+    },
     beat() {
-      return loopStart >= 0 && ctx.state === 'running'
-        ? (ctx.currentTime - loopStart) * 2
-        : performance.now() / 500
+      if (!playing || ctx!.state !== 'running') return performance.now() / 500
+      const { bpm, phase } = tracks[playing.track]
+      return ((ctx!.currentTime - playing.started - phase) * bpm) / 60
     },
-    stop(cue: Cue, level: number) {
-      if (cue !== 'bell') mix(level)
-      play(cue, cue === 'bell' ? 0.29 : cue === 'doors' ? 0.32 : 0.21)
+    ambience(weather: Weather | 'arena', speed: number) {
+      if (!ctx) return
+      const wet = { rain: 0.9, storm: 1.15, arena: 0.4 } as Partial<Record<Weather | 'arena', number>>
+      const now = ctx.currentTime
+      rain.gain.setTargetAtTime(wet[weather] ?? 0, now, 0.6)
+      motor.gain.setTargetAtTime(weather === 'arena' ? 0.05 : 0.09 + speed * 0.11, now, 0.3)
+      pistons.forEach((piston, i) => piston.frequency.setTargetAtTime((i ? 61.7 : 41) * (1 + speed * 0.55), now, 0.4))
     },
-    bass: () => play('crowd', 0.69, 0.82),
-    ding: () => sound(1360, 1330, 0.64, 0.17),
-    brakes: () => sound(0, 0, 0.94, 0.33, 0, 'noise', 1950),
-    // Transfer: a ticket punch, then the farebox plays its tune.
-    fare() {
-      sound(0, 0, 0.05, 0.6, 0.16, 'noise', 2400)
-      sound(190, 70, 0.09, 0.4, 0.17, 'square')
-      ;[523, 659, 784, 1047, 784, 1047].forEach((note, i) =>
-        sound(note, note, i > 4 ? 0.7 : 0.13, 0.085, 0.42 + i * 0.095, 'square'),
-      )
-      sound(65, 131, 0.8, 0.34, 0.9, 'triangle')
-    },
-    // Encore: three air-horn stabs in the bus's own key.
-    encore() {
-      for (const [i, delay] of [0, 0.17, 0.34].entries()) {
-        for (const note of [349, 440, 523])
-          sound(note * 1.03, note, i === 2 ? 0.72 : 0.13, 0.062, delay, 'sawtooth')
+    shout({ db, mega, echo: chain, groove, jackpot }: Yell, lead: number | undefined, charge: number) {
+      const level = force(tier(db))
+      if (chain > 1) play('sfx-echo-ping', { gain: 0.5, rate: [1, 1, 1, 1.18, 1.18, 1.4, 1.4, 1.62][Math.min(7, chain)] })
+      if (lead !== undefined) {
+        const soft = !mega && charge < 0.12 && level < 1
+        play(mega ? megas[lead] : soft && lead === 0 ? 'crew-soft-0' : calls[lead], {
+          gain: 0.8 + level * 0.06,
+          rate: mega || soft ? 1 : pitch[lead],
+          pan: [0.25, -0.25, -0.4, 0.4][lead],
+        })
       }
-      sound(110, 41, 0.6, 0.42, 0.34)
+      play('sfx-shockwave', { gain: (mega ? 0.75 : 0.16) + level * 0.05, rate: mega ? 1 : 1.5 })
+      if (s.owned[5]) play('sfx-megaphone', { gain: mega ? 0.5 : 0.2 })
+      if (mega && level >= 3) play('sfx-bus-rattle', { gain: 0.3 + level * 0.08, delay: 0.12 })
+      const now = performance.now()
+      if ((groove || mega || chain > 2 || jackpot) && now - lastRoar > (groove ? 460 : 1100)) {
+        lastRoar = now
+        play('sfx-crowd-roar', { gain: 0.2 + level * 0.07, rate: groove ? 1.2 : 1, delay: groove ? 0 : 0.2 })
+        if (s.owned[1] && chain > 2) play('adlib-ohhh', { gain: 0.8, delay: 0.24 })
+      }
     },
   }
 }
+export type Audio = ReturnType<typeof audioEngine>

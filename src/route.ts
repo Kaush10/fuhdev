@@ -1,6 +1,7 @@
 import type { Ride } from './game'
 
 // The same 16-pixel silhouettes light up at the curb and print on the ticket.
+// Loop one runs campus. Loop two crosses into Urbana and comes back past the stadium.
 export const stations = [
   {
     name: 'GREEN & WRIGHT', landmark: 'Green St food strip',
@@ -42,10 +43,51 @@ export const stations = [
     rider: 0, line: 'THAT WAS ONE LAP?!',
     path: 'M3 1H5V3H7V5H5V7H3V5H1V3H3Z M1 10H5V8H8V4H12V9H15V15H1Z M9 6V8H11V6Z M3 12V14H5V12Z M9 11V13H11V11Z',
   },
+  {
+    name: 'GRAINGER', landmark: 'Grainger Library',
+    rider: 5, line: 'I LIVE ON THE FOURTH FLOOR.',
+    path: 'M7 0H9V2H11V4H5V2H7Z M3 5H13V7H3Z M1 8H15V15H9V11H7V15H1Z M3 10V13H5V10Z M11 10V13H13V10Z',
+  },
+  {
+    name: 'SIEBEL CENTER', landmark: 'Siebel glass',
+    rider: 1, line: 'IT COMPILES ON MY LAPTOP.',
+    path: 'M1 2H15V11H9V13H12V15H4V13H7V11H1Z M3 4V9H13V4Z M5 5H7V6H6V7H7V8H5Z M9 7H12V8H9Z',
+  },
+  {
+    name: 'KRANNERT', landmark: 'Krannert stage',
+    rider: 4, line: 'WE ARE THE MATINEE.',
+    path: 'M1 1H15V3H1Z M1 4H5V8H4V11H2V13H1Z M15 4H11V8H12V11H14V13H15Z M4 14H12V16H4Z M7 6H9V10H7Z',
+  },
+  {
+    name: 'LINCOLN SQUARE', landmark: 'Lincoln Square',
+    rider: 6, line: 'FARMERS MARKET BRO.',
+    path: 'M5 0H11V5H13V7H3V5H5Z M4 8H12V12H11V14H9V15H7V14H5V12H4Z M6 9V10H7V9Z M9 9V10H10V9Z',
+  },
+  {
+    name: 'JAPAN HOUSE', landmark: 'Japan House gate',
+    rider: 3, line: 'I FELT PEACE FOR ONE SECOND.',
+    path: 'M0 2H16V4H14V5H13V7H15V9H13V16H11V9H5V16H3V9H1V7H3V5H2V4H0Z M5 5V7H11V5Z',
+  },
+  {
+    name: 'STATE FARM CENTER', landmark: 'State Farm Center',
+    rider: 2, line: 'SHAPED LIKE MY HEAD.',
+    path: 'M5 3H11V4H13V5H15V7H16V8H0V7H1V5H3V4H5Z M0 9H16V10H15V12H13V13H11V14H5V13H3V12H1V10H0Z',
+  },
+  {
+    name: 'MEMORIAL STADIUM', landmark: 'Memorial Stadium',
+    rider: 1, line: 'EVEN THE BAND HEARD THAT.',
+    path: 'M0 3H2V1H4V3H12V1H14V3H16V15H0Z M2 5V8H4V5Z M6 5V8H10V5Z M12 5V8H14V5Z M6 11V15H10V11Z',
+  },
+  {
+    name: 'FIRST & GREEN', landmark: 'Back on Green',
+    rider: 0, line: 'BOTH LOOPS. EVERY STOP.',
+    path: 'M7 0H9V3H15V8H9V10H13V13H9V16H7V13H3V10H7V8H1V3H7Z M3 5V6H13V5Z',
+  },
 ]
 export const stops = stations.map(({ name }) => name)
+export const lap = 8
 export const spacing = 40
-export type Cue = 'bell' | 'doors' | 'engine'
+type Cue = 'bell' | 'doors' | 'engine'
 
 // Two seconds each to accelerate, brake and board, with six seconds at cruise.
 export function journey(s: Ride) {
@@ -68,8 +110,8 @@ export function journey(s: Ride) {
       const travelled = time < 2 ? 1.25 * time ** 2 : time < 8 ? 5 * (time - 1) : spacing - 1.25 * toStop ** 2
       trip.stop = leg % stops.length
       trip.distance = leg * spacing + travelled
-      // The other 22 meets us halfway from the Quad to County Market.
-      trip.inbound = ((trip.distance % (spacing * stops.length)) - spacing * 3.5) * 2
+      // The other 22 meets us halfway between the third and fourth stops of each loop.
+      trip.inbound = ((trip.distance % (spacing * lap)) - spacing * 3.5) * 2
       trip.speed = Math.min(1, time / 2, toStop / 2)
       trip.boarding = time >= 10
       trip.dip = time < 2 ? -Math.sin((time * Math.PI) / 2) * 0.45 : Math.max(0, 1 - Math.abs(time - 10)) ** 2
@@ -77,13 +119,19 @@ export function journey(s: Ride) {
       if (time < last) return 'engine'
       if (last < 10 && trip.boarding) {
         s.stamps |= 1 << trip.stop
-        if (trip.stop === stops.length - 1) s.encore = 10
+        if (trip.stop % lap === lap - 1) s.encore = 10
         return 'doors'
       }
       if (last < 8 && time >= 8) return 'bell'
     },
   }
   trip.step(0)
-  return trip
+  return Object.assign(trip, {
+    // Picks up wherever a newly loaded ride left off.
+    restart() {
+      elapsed = s.lapTime
+      trip.step(0)
+    },
+  })
 }
 export type Trip = ReturnType<typeof journey>
