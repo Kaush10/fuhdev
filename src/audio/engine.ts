@@ -188,5 +188,22 @@ export function audioEngine(s: Ride) {
     bass: () => play('crowd', 0.69, 0.82),
     ding: () => sound(1360, 1330, 0.64, 0.17),
     brakes: () => sound(0, 0, 0.94, 0.33, 0, 'noise', 1950),
+    // Transfer: a ticket punch, then the farebox plays its tune.
+    fare() {
+      sound(0, 0, 0.05, 0.6, 0.16, 'noise', 2400)
+      sound(190, 70, 0.09, 0.4, 0.17, 'square')
+      ;[523, 659, 784, 1047, 784, 1047].forEach((note, i) =>
+        sound(note, note, i > 4 ? 0.7 : 0.13, 0.085, 0.42 + i * 0.095, 'square'),
+      )
+      sound(65, 131, 0.8, 0.34, 0.9, 'triangle')
+    },
+    // Encore: three air-horn stabs in the bus's own key.
+    encore() {
+      for (const [i, delay] of [0, 0.17, 0.34].entries()) {
+        for (const note of [349, 440, 523])
+          sound(note * 1.03, note, i === 2 ? 0.72 : 0.13, 0.062, delay, 'sawtooth')
+      }
+      sound(110, 41, 0.6, 0.42, 0.34)
+    },
   }
 }

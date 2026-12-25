@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-    <meta name="theme-color" content="#10162e" />
+    <meta name="theme-color" content="#10142c" />
     <title>Fuh You Dev Tycoon</title>
     <link rel="icon" href="./bus.svg" />
   </head>
@@ -13,39 +13,23 @@
         id="bus"
         aria-label="Moving MTD bus. Tap to yell, or hold and release for a mega echo."
       ></canvas>
-      <div id="shade"></div>
       <canvas id="comic" aria-hidden="true"></canvas>
-      <header>
-        <div id="line">
-          <img src="./bus.svg" alt="" /><span id="route"></span><span id="stop"></span
-          ><i id="loop" role="progressbar" aria-label="Stops to Encore" aria-valuemax="8"></i>
-        </div>
-        <div id="sound">
-          <button id="mix" aria-label="Volume controls" aria-expanded="false"><i></i></button>
-          <div id="levels" hidden>
-            <label>Voice<input type="range" aria-label="Voice volume" /></label>
-            <label>SFX<input type="range" aria-label="SFX volume" /></label>
-            <label>Beat<input type="range" aria-label="Beat volume" /></label>
-          </div>
-          <button data-audio="voice">Voice</button><button data-audio="sfx">SFX</button
-          ><button data-audio="beat">Beat</button><button data-audio="mute">Mute all</button>
-        </div>
-      </header>
       <section id="title">
         <h1 aria-label="Fuh You Dev Tycoon"></h1>
         <p>Four friends. One bus. Zero indoor voices.</p>
-        <button id="hop" class="gold">Hop on the bus <i></i></button>
+        <button id="hop" class="cap">Hop on the bus</button>
       </section>
-      <div id="city">Champaign–Urbana <b>✦</b> Illinois</div>
-      <section id="hud">
+      <div id="city">Champaign–Urbana <b>•</b> Illinois</div>
+      <header>
         <div id="score" class="plate">
-          <div class="balance"><i class="bolt"></i><strong id="aura"></strong><span>Aura</span></div>
-          <div id="income"></div>
+          <b>Aura</b>
+          <div><i class="bolt"></i><strong id="aura"></strong></div>
+          <span id="income"></span>
         </div>
-        <div id="decibels" class="plate">
-          <div><strong id="db"></strong> <b>dB</b></div>
-          <div class="meter"><div id="loud"></div></div>
-          <span id="tier"></span>
+        <div id="line">
+          <canvas id="sign" aria-hidden="true"></canvas>
+          <i id="loop" role="progressbar" aria-label="Stops to Encore" aria-valuemax="8"></i>
+          <span id="route"></span><span id="stop"></span>
         </div>
         <div id="dev" class="plate">
           <canvas width="32" height="32"></canvas>
@@ -63,35 +47,60 @@
           <b></b>
           <div><strong></strong><span></span></div>
         </div>
-        <button id="event" hidden><b></b><span></span></button>
-        <div id="echo" hidden><span></span><i></i></div>
-        <div id="burst"></div>
-        <div id="lungs" hidden>
-          <span>INHALE</span>
-          <div><i></i><b></b></div>
+        <div id="notices">
+          <div id="award" role="status" hidden></div>
+          <div id="toast" hidden role="status"></div>
         </div>
-        <footer>
-          <div id="cameras">
-            <button id="view"></button>
-            <div id="choices" hidden></div>
-            <button id="quality" title="Pixel crispness"></button>
-            <button id="postcard" aria-label="Save Postcard (P)" title="Save Postcard (P)">
-              <svg width="22" height="18" viewBox="0 0 11 9" fill="currentColor" aria-hidden="true">
-                <path fill-rule="evenodd" d="M0 2H3V0H8V2H11V9H0ZM3 3V8H8V3ZM4 4H7V7H4Z" />
-              </svg>
-            </button>
+      </header>
+      <button id="event" hidden><b></b><span></span></button>
+      <div id="burst"></div>
+      <section id="console">
+        <div id="cue">
+          <div id="echo" hidden><span></span><i></i></div>
+          <div id="lungs" hidden>
+            <span>INHALE</span>
+            <div><i></i><b></b></div>
           </div>
-          <div id="action">
-            <button id="yell" class="gold"><i aria-hidden="true"></i>Yell “Fuh You Dev!”</button>
-            <div id="hint"><b>SPACE</b> or tap • hold to overcharge</div>
-          </div>
-          <button id="shop"><i></i> Shop <em></em></button>
-        </footer>
+        </div>
+        <div id="decibels" class="plate">
+          <span id="tier"></span>
+          <div><strong id="db"></strong> <b>dB</b></div>
+          <canvas id="vu" aria-hidden="true"></canvas>
+        </div>
+        <button id="yell" class="cap" aria-label="Yell “Fuh You Dev!”">
+          <span>Fuh You Dev!</span>
+          <em><i></i><i></i><i></i><i></i></em>
+        </button>
+        <div id="hint"><b>SPACE</b> or tap to yell, hold to overcharge</div>
       </section>
-      <div id="notices">
-        <div id="award" role="status" hidden></div>
-        <div id="toast" hidden role="status"></div>
-      </div>
+      <footer>
+        <div id="cameras">
+          <button id="view"></button>
+          <div id="choices" hidden></div>
+        </div>
+        <button id="quality" title="Pixel crispness"><b></b> <span></span></button>
+        <button id="postcard" aria-label="Save Postcard (P)" title="Save Postcard (P)">
+          <svg width="22" height="18" viewBox="0 0 11 9" aria-hidden="true">
+            <path fill-rule="evenodd" d="M0 2H3V0H8V2H11V9H0ZM3 3V8H8V3ZM4 4H7V7H4Z" />
+          </svg>
+        </button>
+        <div id="sound">
+          <button id="mix" aria-label="Sound" title="Sound" aria-expanded="false">
+            <svg width="22" height="18" viewBox="0 0 11 9" aria-hidden="true">
+              <path d="M0 3H2V2H3V1H4V0H5V9H4V8H3V7H2V6H0Z" />
+              <path class="waves" d="M6 3H7V6H6ZM8 1H9V2H10V7H9V8H8V7H9V2H8Z" />
+              <path class="muted" d="M6 2H7V3H8V4H9V3H10V2H11V3H10V4H9V5H10V6H11V7H10V6H9V5H8V6H7V7H6V6H7V5H8V4H7V3H6Z" />
+            </svg>
+          </button>
+          <div id="levels" hidden>
+            <button data-audio="voice">Voice</button><input type="range" aria-label="Voice volume" />
+            <button data-audio="sfx">SFX</button><input type="range" aria-label="SFX volume" />
+            <button data-audio="beat">Beat</button><input type="range" aria-label="Beat volume" />
+            <button data-audio="mute">Mute all</button>
+          </div>
+        </div>
+        <button id="shop" class="cap">Shop <em></em></button>
+      </footer>
     </main>
     <aside hidden>
       <div id="bar">
@@ -105,13 +114,19 @@
       </div>
       <div id="items"></div>
     </aside>
+    <div id="doors" aria-hidden="true" hidden>
+      <i></i><i></i>
+      <div><canvas></canvas><span>Watch your step</span></div>
+    </div>
     <dialog>
       <div id="dialog-title"></div>
       <strong></strong>
       <p></p>
       <textarea hidden aria-label="Save string" spellcheck="false" rows="4"></textarea>
-      <button id="confirm" class="gold"></button>
-      <button id="cancel">Stay on this bus</button>
+      <div class="stub">
+        <button id="confirm" class="cap"></button>
+        <button id="cancel">Stay on this bus</button>
+      </div>
     </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>

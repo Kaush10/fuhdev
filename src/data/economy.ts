@@ -16,7 +16,7 @@ export const routes = [
     cost: 1e9,
     color: '#74ef90',
     sky: 0x19295b,
-    light: 0x48ffd9,
+    light: 0x9fc4ff,
     night: 0.9,
   },
   {

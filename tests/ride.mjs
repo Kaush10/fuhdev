@@ -3,7 +3,7 @@ import { mkdir, writeFile, stat } from 'node:fs/promises'
 import { chromium, webkit } from 'playwright'
 import { preview } from 'vite'
 
-const directory = '/tmp/fuhdev-v5-qa'
+const directory = '/tmp/fuhdev-v6-qa'
 await mkdir(directory, { recursive: true })
 const previewServer = await preview({ preview: { host: '127.0.0.1', port: 0 } })
 const url = previewServer.resolvedUrls.local[0]
@@ -72,7 +72,7 @@ async function ride(engine) {
     const overlap = await page.evaluate(() => {
       const boxes = [
         ...document.querySelectorAll(
-          '#line,#sound,.plate,#view,#quality,#postcard,#shop,#yell,#tactic,#hop,#echo,#lungs,#award,#toast,#prize,aside',
+          '#line,.plate,#view,#quality,#postcard,#mix,#shop,#yell,#tactic,#hop,#echo,#lungs,#award,#toast,#buff,#prize,aside',
         ),
       ]
         .map((node) => ({ id: node.id || node.localName, rect: node.getBoundingClientRect() }))
@@ -148,7 +148,7 @@ async function ride(engine) {
               const bus = document.querySelector('#bus')
               const c = document.createElement('canvas').getContext('2d')
               c.canvas.width = bus.width
-              c.drawImage(bus, 0, -Math.floor(bus.height * 0.28))
+              c.drawImage(bus, 0, -Math.floor(bus.height * 0.23))
               const pixels = c.getImageData(0, 0, bus.width, Math.floor(bus.height * 0.11)).data
               let total = 0,
                 count = 0
@@ -232,7 +232,7 @@ async function ride(engine) {
       assert.equal((await state()).counters, 1)
       await duel(1, 'Fake call', 'call')
       const { width, height } = mobile ? phone : desktop
-      await page.mouse.click(width / 2, height * (mobile ? 0.56 : 0.605))
+      await page.mouse.click(width / 2, height * (mobile ? 0.475 : 0.555))
       assert.equal((await state()).counters, 3)
       assert.equal((await state()).yells, 0)
       await shot(prefix + 'exposed')
@@ -252,7 +252,8 @@ async function ride(engine) {
     const owned = [0, 0, 0, 0, 1, 0, 0, 0, 0, 0]
     await page.setViewportSize(mobile ? phone : desktop)
     await seed({ owned, route: mobile ? 1 : 0 })
-    await page.waitForTimeout(240)
+    // Boarding flies the camera to the front seats before the props line up.
+    await page.waitForTimeout(950)
     const [x, y] = mobile ? [317, 349] : [1095, 350]
     await page.mouse.move(x, y)
     await shot(prefix + 'hover')
@@ -288,8 +289,9 @@ async function ride(engine) {
     await page.waitForFunction(() => document.querySelector('#db').textContent === '32')
     await page.waitForTimeout(550)
     await shot('title')
-    const voice = page.locator('[data-audio=voice]')
-    if (await voice.isEnabled()) await voice.click()
+    await click('#mix')
+    await click('[data-audio=voice]')
+    await click('#mix')
     await click('#hop')
     initial = await state()
     await shot('aisle')
@@ -352,7 +354,9 @@ async function ride(engine) {
     )
     assert.equal(pitches.length, 3)
     assert.ok(pitches[0] < pitches[1] && pitches[1] < pitches[2])
+    await click('#mix')
     await click('[data-audio=mute]')
+    await click('#mix')
     await click('#quality')
     assert.match(await page.locator('#quality').innerText(), /720p/)
     await click('#quality')
@@ -396,6 +400,9 @@ async function ride(engine) {
     await click('[data-id="1"]')
     await click('#confirm')
     assert.equal(await page.locator('#route').innerText(), '12 TEAL')
+    await page.waitForTimeout(500)
+    await shot('all-aboard')
+    await page.locator('#doors').waitFor({ state: 'hidden' })
     await click('[data-line="0"][data-choice="1"]')
     await click('#confirm')
     await page.reload()
@@ -425,6 +432,8 @@ async function ride(engine) {
     await page.reload()
     await page.waitForTimeout(350)
     await shot('mobile-title')
+    await press('Enter')
+    await page.locator('#yell').waitFor()
     await page.setViewportSize(desktop)
     await seed({ route: 1, owned: [0, 0, 0, 0, 0, 0, 1, 0, 0, 0] })
     await press('3')
@@ -498,6 +507,7 @@ async function ride(engine) {
     const event = page.locator('#event')
     for (const [i, label] of ['golden-event', 'hype-stop', 'act-casual'].entries()) {
       if (i > 0) await seed({ gold: i, aura: 1000 })
+      await page.waitForTimeout(950)
       await page.clock.fastForward(18100)
       await event.waitFor({ state: 'visible' })
       await shot(label)
@@ -531,7 +541,9 @@ async function ride(engine) {
   }
 }
 try {
-  for (const engine of [webkit, chromium]) {
+  // Name one engine to run it alone.
+  const only = process.argv[2]
+  for (const engine of [webkit, chromium].filter((e) => !only || e.name() === only)) {
     if (!(await ride(engine))) {
       console.error(engine.name() + ' below 60 FPS or missed a frame')
       process.exitCode = 1

@@ -1,9 +1,10 @@
 import * as T from 'three'
 import type { Duel } from '../counterplay'
-import { bake, group, pixelScale } from './blocks'
+import { bake, cabin, group } from './blocks'
 import { interior } from './bus'
 import { characters } from './characters'
-import { effects } from './effects'
+import { effects, type Moment } from './effects'
+import { paintPrints } from './prints'
 import { journey } from '../route'
 import { street } from './street'
 import { banter } from '../banter'
@@ -30,8 +31,9 @@ export function createScene(canvas: HTMLCanvasElement, layer: HTMLCanvasElement,
   const { animate, heads, broken } = characters(bus, scene, speech, duel)
   const inside = interior(bus, heads[0])
   const sky = weather(bus)
-  const fx = effects(bus)
-  bake()
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const fx = effects(bus, reduced)
+  bake(paintPrints())
   // All block meshes and textured panels move with their parent joints.
   scene.traverse((object) => {
     if (object instanceof T.Mesh) {
@@ -49,7 +51,7 @@ export function createScene(canvas: HTMLCanvasElement, layer: HTMLCanvasElement,
     camera.aspect = w / h
     backdrop.repeat.set(Math.min(1, camera.aspect / 1.6), Math.min(1, 1.6 / camera.aspect))
     backdrop.offset.set(0.78 * (1 - backdrop.repeat.x), 0.5 * (1 - backdrop.repeat.y))
-    pixelScale.value = 480 / s.resolution
+    cabin.pixelScale.value = 480 / s.resolution
     const scale = s.resolution / Math.max(w, h)
     renderer.setSize(Math.round(w * scale), Math.round(h * scale), false)
     const pixel = Math.max(1.55, Math.min(3, w / 420))
@@ -61,15 +63,18 @@ export function createScene(canvas: HTMLCanvasElement, layer: HTMLCanvasElement,
   const bubbles = comic(layer, heads, speech)
   let t = 0,
     lastAspect = 0
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
   const from = new T.Vector3(),
     rotation = new T.Quaternion()
+  const offset = new T.Vector2(),
+    shift = new T.Vector2()
   let previous = -1,
     elapsed = 1,
+    glide = 0.42,
     fov = 0
   return {
     resize,
     tier: speech.tier,
+    mood: speech.mood,
     defend: speech.defend,
     breakMove(move: number) {
       speech.breakMove(move)
@@ -104,6 +109,7 @@ export function createScene(canvas: HTMLCanvasElement, layer: HTMLCanvasElement,
       photo.toBlob(done)
     },
     reward: fx.reward,
+    tease: () => fx.yell(false, false),
     anchor,
     trip,
     frame(
@@ -121,8 +127,10 @@ export function createScene(canvas: HTMLCanvasElement, layer: HTMLCanvasElement,
       const slow = s.crash > 1.18 ? 0.3 : 1
       t += dt * slow
       const cue = title ? undefined : trip.step(dt * slow)
-      const hit = fx.frame(t, dt, s, level, echo, cam, next)
+      if (title) level = 3
+      const hit = fx.frame(t, dt, s, level, echo, cam, next, camera.position.z)
       const mega = fx.overcharge
+      const moment: Moment = { t, dt, level, hit, pulse, inhale, mega, shock: fx.shock }
       const close = title || cam === 1,
         cut = !title && cam === 2
       const force = reduced ? 0 : hit * (0.15 + level * 0.142) + mega * 0.51
@@ -134,16 +142,23 @@ export function createScene(canvas: HTMLCanvasElement, layer: HTMLCanvasElement,
       bus.rotation.x = reduced ? 0 : trip.dip * 0.018
       bus.position.y = bounce * trip.speed - trip.dip * 0.043 + (level >= 4 ? rumble * 0.086 : 0)
       bus.rotation.z = Math.sin(t * 1.53) * 0.01 * trip.speed + rumble * 0.009
-      if (cam !== previous) {
+      const view = title ? -2 : cam
+      if (view !== previous) {
         from.copy(camera.position)
         rotation.copy(camera.quaternion)
         fov = camera.fov
-        elapsed = reduced || previous < 0 ? 1 : 0
-        previous = cam
+        shift.copy(offset)
+        elapsed = reduced || previous === -1 ? 1 : 0
+        // Boarding flies back down the aisle; every other cut is a quick swing.
+        glide = previous === -2 ? 0.78 : 0.42
+        previous = view
         inside.props.pick(camera, -1, -1, false)
       }
       const aspect = camera.aspect
       const portrait = aspect < 1
+      // Lift the riders clear of the yell console.
+      const lift = [0, portrait ? -0.17 : -0.1, -0.1, -0.08][cam]
+      offset.set(title && !portrait ? -0.434 : 0, title ? (portrait ? 0.145 : 0.035) : lift)
       const lastFov = camera.fov
       if (close) {
         camera.position.set(0.12 * Math.sin(t * 0.65), 3.26, 0.65)
@@ -156,7 +171,7 @@ export function createScene(canvas: HTMLCanvasElement, layer: HTMLCanvasElement,
         const station = reduced ? 1 : 1 - trip.speed ** 2
         camera.position.set(14.3 + station * 3.4, 3.36, station * 2.51)
         camera.lookAt(0, 2.96 + station * 0.37, station * 2.51)
-        camera.fov = T.MathUtils.radToDeg(2 * Math.atan(Math.max(0.33, 0.7 / aspect)))
+        camera.fov = T.MathUtils.radToDeg(2 * Math.atan(Math.max(0.33, 0.64 / aspect)))
       } else if (cam === 3) {
         camera.position.set(
           1.35 * Math.sin(t * 0.52),
@@ -173,30 +188,31 @@ export function createScene(canvas: HTMLCanvasElement, layer: HTMLCanvasElement,
         camera.fov = portrait ? 91 : Math.max(55, 82 / aspect)
       }
       if (elapsed < 1) {
-        elapsed = Math.min(1, elapsed + dt / 0.48)
+        elapsed = Math.min(1, elapsed + dt / glide)
         const weight = (1 - elapsed) ** 3
         camera.position.lerp(from, weight)
         camera.quaternion.slerp(rotation, weight)
         camera.fov += (fov - camera.fov) * weight
+        offset.lerp(shift, weight)
       }
       const outside = camera.position.x > 1.82
       const rear = !outside && (close || cam === 3 || camera.position.z < 3.3)
       speech.step(dt)
       road(t, s.route, level, hit, outside, rear, trip, s.encore, pulse)
       sky(t, s.route, s.encore, outside, trip.inbound)
-      inside.frame(t, s, level, hit, outside, rear, event, remaining, portrait, trip, mega, pulse)
+      inside.frame(moment, s, outside, rear, event, remaining, portrait, trip)
       inside.props.frame(dt)
-      animate(t, dt, s, level, hit, inhale, mega, rear)
+      animate(moment, s, rear)
       const tension = reduced ? 0 : inhale ** 2
-      const zoom = 1 + force * (cut ? 0.025 : 0.087) + (s.crash && !cut ? 0.02 : 0) + tension * 0.086
+      const zoom = 1 + force * hit * (cut ? 0.034 : 0.115) + (s.crash && !cut ? 0.02 : 0) + tension * 0.086
       if (camera.zoom !== zoom || lastFov !== camera.fov || camera.aspect !== lastAspect) {
         camera.zoom = zoom
         lastAspect = camera.aspect
         camera.updateProjectionMatrix()
       }
       const shake = (level >= 4 ? force * 0.022 : force * 0.006) + tension * 0.003
-      camera.projectionMatrix.elements[8] = title && !portrait ? -0.434 : Math.sin(t * 84) * shake
-      camera.projectionMatrix.elements[9] = title ? (portrait ? 0.145 : 0.035) : Math.cos(t * 71) * shake
+      camera.projectionMatrix.elements[8] = offset.x + Math.sin(t * 84) * shake
+      camera.projectionMatrix.elements[9] = offset.y + Math.cos(t * 71) * shake
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
       renderer.render(scene, camera)
       bubbles(camera, rear, cam === 0)
