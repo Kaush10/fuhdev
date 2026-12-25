@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, writeFile, stat } from 'node:fs/promises'
 import { chromium, webkit } from 'playwright'
 import { preview } from 'vite'
 
-const directory = '/tmp/fuhdev-v3-qa'
+const directory = '/tmp/fuhdev-v4-qa'
 await mkdir(directory, { recursive: true })
 const previewServer = await preview({ preview: { host: '127.0.0.1', port: 0 } })
 const url = previewServer.resolvedUrls.local[0]
@@ -72,7 +72,7 @@ async function ride(engine) {
     const overlap = await page.evaluate(() => {
       const boxes = [
         ...document.querySelectorAll(
-          '#line,#sound,.plate,#view,#quality,#shop,#yell,#hop,#echo,#lungs,#award,#toast,#prize',
+          '#line,#sound,.plate,#view,#quality,#postcard,#shop,#yell,#hop,#echo,#lungs,#award,#toast,#prize',
         ),
       ]
         .map((node) => ({ id: node.id, rect: node.getBoundingClientRect() }))
@@ -102,6 +102,51 @@ async function ride(engine) {
     await page.reload()
     await click('#hop')
   }
+  const postcard = async (label, trigger) => {
+    const pending = page.waitForEvent('download')
+    await trigger()
+    const photo = await pending
+    assert.match(photo.suggestedFilename(), /^MTD-.*\.png$/)
+    const path = directory + '/' + name + '-' + label + '.png'
+    await photo.saveAs(path)
+    assert.ok((await stat(path)).size > 10000)
+  }
+  const checkCabin = async (mobile) => {
+    const prefix = mobile ? 'phone-' : ''
+    const owned = [0, 0, 0, 0, 1, 0, 0, 0, 0, 0]
+    await page.setViewportSize(mobile ? phone : desktop)
+    await seed({ owned, route: mobile ? 1 : 0 })
+    await page.waitForTimeout(240)
+    const [x, y] = mobile ? [317, 349] : [1095, 350]
+    await page.mouse.move(x, y)
+    await shot(prefix + 'hover')
+    await page.mouse.click(x, y)
+    await page.locator('#toast').filter({ hasText: 'Stop requested' }).waitFor()
+    await shot(prefix + 'pull')
+    await page.mouse.click(...(mobile ? [51, 391] : [425, 395]))
+    await page.locator('#buff').filter({ hasText: '2× BASS' }).waitFor()
+    await page.waitForTimeout(155)
+    await shot(prefix + 'bass')
+    await page.mouse.click(...(mobile ? [60, 272] : [310, 304]))
+    await page.locator('#event').filter({ hasText: 'Act casual' }).waitFor()
+    await shot(prefix + 'mirror')
+    await page.locator('#toast').filter({ hasText: 'Sneak Aura Jackpot' }).waitFor()
+    assert.equal(await page.locator('#burst b').count(), 0)
+    await page.reload()
+    assert.equal((await state()).yells, 0)
+    await seed({ owned, lapTime: 93.45, damage: 97, route: mobile ? 3 : 4 })
+    await page.locator('#buff').filter({ hasText: 'ENCORE' }).waitFor()
+    await page.waitForTimeout(330)
+    await shot(prefix + 'encore')
+    await press('Space')
+    await page.waitForFunction(() => document.querySelector('#echo').classList.contains('ready'))
+    await press('Space')
+    assert.match(await page.locator('#burst b').last().innerText(), /4× ECHO!/)
+    assert.match(await page.locator('#prize').innerText(), /ENCORE BREAK/)
+    await page.waitForTimeout(415)
+    await shot(prefix + 'finale')
+    await postcard(prefix + 'postcard', () => (mobile ? click('#postcard') : press('p')))
+  }
   try {
     await page.goto(url)
     await page.waitForFunction(() => document.querySelector('#db').textContent === '32')
@@ -114,11 +159,16 @@ async function ride(engine) {
     await shot('aisle')
     await benchmark('aisle')
     await press('2')
+    await page.waitForTimeout(120)
+    await shot('camera-transition')
     await benchmark('dev')
     await shot('dev-cam-7-cast')
     await press('3')
     await benchmark('cutaway')
     await shot('cutaway')
+    await press('4')
+    await benchmark('orbit')
+    await shot('orbit')
     await seed({ route: 3, owned: [4, 4, 3, 2, 1, 0, 0, 0, 0, 0] })
     await benchmark('nightRain')
     await shot('night-rain')
@@ -126,6 +176,11 @@ async function ride(engine) {
     await page.addInitScript(() => {
       const start = AudioBufferSourceNode.prototype.start
       window.cues = []
+      const connect = DelayNode.prototype.connect
+      DelayNode.prototype.connect = function (gain, ...args) {
+        window.reflection = gain.gain
+        return connect.call(this, gain, ...args)
+      }
       AudioBufferSourceNode.prototype.start = function (...args) {
         if (!this.loop) window.cues.push([this.buffer.duration, this.playbackRate.value])
         return start.apply(this, args)
@@ -240,24 +295,27 @@ async function ride(engine) {
     await page.locator('#stop.boarding-now').waitFor({ timeout: 12000 })
     assert.match(await page.locator('#stop').innerText(), /GREEN & WRIGHT/)
     await page.waitForTimeout(420)
+    const boarding = await page.evaluate(() => window.reflection.value)
     await shot('teal-boarding')
     await page.locator('#stop').filter({ hasText: 'ILLINI UNION' }).waitFor()
     await press('1')
-    await page.waitForTimeout(300)
+    await page.waitForTimeout(600)
     await shot('teal-chorus')
+    const closed = await page.evaluate(() => window.reflection.value)
+    assert.ok(boarding > 0 && closed > boarding * 2)
     // MP3 decoding retains up to two extra frames of encoder padding in WebKit.
-    const sounds = await page.evaluate(() => window.cues.map(([duration]) => duration).filter(n => n > 1))
+    const sounds = await page.evaluate(() => window.cues.map(([duration]) => duration).filter((n) => n > 1))
     assert.equal(sounds.length, 3)
     for (const [i, seconds] of [1.1, 1.5, 3].entries()) assert.ok(Math.abs(sounds[i] - seconds) < 0.08)
     await seed({ route: 2 })
     await press('3')
-    await page.waitForTimeout(300)
+    await page.waitForTimeout(600)
     await shot('gold-twilight')
     await seed({ route: 4, owned: [0, 0, 0, 0, 0, 0, 1, 0, 0, 1] })
     await page.waitForTimeout(300)
     await shot('yellow-express')
     await press('3')
-    await page.waitForTimeout(310)
+    await page.waitForTimeout(600)
     await shot('flashmob')
     await click('#shop')
     await click('nav button:nth-child(4)')
@@ -266,7 +324,7 @@ async function ride(engine) {
     await click('#export')
     const field = page.getByLabel('Save string')
     const exported = await field.inputValue()
-    assert.equal(JSON.parse(exported).version, 3)
+    assert.equal(JSON.parse(exported).version, 4)
     await click('#confirm')
     await seed({ aura: 22 })
     await click('#shop')
@@ -284,6 +342,19 @@ async function ride(engine) {
     await page.locator('#hop').waitFor()
     assert.equal((await state()).route, 4)
     assert.equal((await state()).owned[9], 1)
+    await checkCabin(false)
+    await checkCabin(true)
+    await page.setViewportSize(desktop)
+    await seed({ voice: true, beat: false, sfx: false })
+    await page.waitForTimeout(650)
+    for (let i = 0; i < 5; i++) {
+      await press('Space')
+      await page.waitForTimeout(600)
+    }
+    const crew = await page.evaluate(() => window.cues.map(([, rate]) => rate))
+    assert.equal(crew.length, 5)
+    assert.equal(new Set(crew.slice(0, 4)).size, 4)
+    assert.equal(crew[0], crew[4])
     // Advance only the long waits between events. All performance samples use the real display clock.
     await page.clock.install()
     await seed({ aura: 1000 })
@@ -323,7 +394,7 @@ async function ride(engine) {
   }
 }
 try {
-  for (const engine of [chromium, webkit]) {
+  for (const engine of [webkit, chromium]) {
     if (!(await ride(engine))) {
       console.error(engine.name() + ' below 60 FPS or missed a frame')
       process.exitCode = 1

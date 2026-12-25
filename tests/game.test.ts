@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { achievements, hypePercent } from '../src/data/achievements'
-import { journey, spacing, stops } from '../src/render/route'
+import { journey, spacing, stops } from '../src/route'
 import { routes } from '../src/data/economy'
 import {
   advance,
@@ -190,7 +190,7 @@ describe('Ride saves', () => {
     const offline = 2 * 4 * (4 + 30 * 2 * 2e9) * 1.28
     expect(state).toMatchObject({
       ...ride,
-      version: 3,
+      version: 4,
       mostGenerators: 32,
       surge: 6,
       aura: ride.aura + offline,
@@ -223,7 +223,7 @@ describe('Ride saves', () => {
     const { state, offline, valid } = load(JSON.stringify(v2), 4000)
     expect(valid).toBe(true)
     expect(state).toMatchObject({
-      version: 3,
+      version: 4,
       mostGenerators: 10,
       perks: v2.perks,
       route: 2,
@@ -311,7 +311,7 @@ describe('Bus Hype', () => {
 
 describe('Campus loop', () => {
   it('brakes, holds the correct stop for boarding, then pulls away without a distance jump', () => {
-    const trip = journey()
+    const trip = journey(fresh())
     for (let i = 0; i < stops.length; i++) {
       expect(trip.step(i ? 8 : 5)).toBe('bell')
       expect(trip.speed).toBe(1)

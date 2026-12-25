@@ -5,21 +5,27 @@ import engine from './engine.mp3'
 import chime from './chime.mp3'
 import cheers from './crowd.mp3'
 import track from './transfer.mp3'
-import type { Cue } from '../render/route'
+import type { Cue } from '../route'
+import jay from './crew0.mp3'
+import cam from './crew1.mp3'
+import mo from './crew2.mp3'
+import z from './crew3.mp3'
+
+// All four calls use the spoken line “Fuh you Dave!”
+const crew = ['jay', 'cam', 'mo', 'z'] as const
+const files = { bell, doors, engine, chime, crowd: cheers, jay, cam, mo, z }
+const rates = [1.08, 1.03, 1.15, 1.1]
 
 export function audioEngine(s: Ride) {
-  const speech =
-    'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window ? window.speechSynthesis : null
+  let loopStart = 0
   let ctx: AudioContext
   let main: GainNode, voice: GainNode, effects: GainNode, music: GainNode, echo: GainNode
   let filter: BiquadFilterNode, noise: AudioBuffer
-  let lastTalk = -1,
-    lastCrowd = -1
-  const clips: Partial<Record<Cue | 'chime' | 'crowd', AudioBuffer>> = {}
+  let lastCrowd = -1
+  const clips: Partial<Record<keyof typeof files, AudioBuffer>> = {}
   let bass: BiquadFilterNode
 
   function mix(level: number) {
-    if (speech && (!s.voice || s.mute || !s.levels[0])) speech.cancel()
     if (!ctx) return
     const now = ctx.currentTime
     main.gain.setTargetAtTime(s.mute ? 0 : 0.61, now, 0.01)
@@ -28,7 +34,7 @@ export function audioEngine(s: Ride) {
     music.gain.setTargetAtTime(s.beat ? ((0.19 + level * 0.026) * s.levels[2]) / 65 : 0, now, 0.05)
     filter.frequency.setTargetAtTime(950 + level * 1850 + s.owned[2] * 380, now, 0.15)
     bass.gain.setTargetAtTime(level * 1.3 + (s.owned[4] ? 4 : 0), now, 0.05)
-    echo.gain.setTargetAtTime(level ? 0.12 + level * 0.042 : 0, now, 0.01)
+    echo.gain.setTargetAtTime(s.lapTime % 12 >= 10 ? 0.038 : 0.14 + level * 0.019, now, 0.04)
   }
   async function unlock(level: number) {
     try {
@@ -47,8 +53,9 @@ export function audioEngine(s: Ride) {
       bass.frequency.value = 155
       effects.connect(bass).connect(main)
       const delay = ctx.createDelay()
-      delay.delayTime.value = 0.137
+      delay.delayTime.value = 0.091
       echo = ctx.createGain()
+      voice.connect(delay)
       effects.connect(delay).connect(echo).connect(main)
       music = ctx.createGain()
       filter = ctx.createBiquadFilter()
@@ -59,7 +66,6 @@ export function audioEngine(s: Ride) {
       mix(level)
       await ctx.resume()
       const decode = async (url: string) => ctx.decodeAudioData(await (await fetch(url)).arrayBuffer())
-      const files = { bell, doors, engine, chime, crowd: cheers }
       await Promise.allSettled(
         (Object.keys(files) as (keyof typeof files)[]).map(async (key) => {
           clips[key] = await decode(files[key])
@@ -69,20 +75,21 @@ export function audioEngine(s: Ride) {
       loop.buffer = await decode(track)
       loop.loop = true
       loop.connect(filter)
-      loop.start()
+      loopStart = ctx.currentTime
+      loop.start(loopStart)
     } catch {
       return
     }
   }
-  function play(key: keyof typeof clips, gain: number, rate = 1, delay = 0) {
+  function play(key: keyof typeof clips, gain: number, rate = 1, delay = 0, spoken = false) {
     const buffer = clips[key]
-    if (!buffer || !s.sfx || s.mute || !s.levels[1]) return
+    if (!buffer || s.mute || !(spoken ? s.voice && s.levels[0] : s.sfx && s.levels[1])) return
     const source = ctx.createBufferSource()
     const send = ctx.createGain()
     source.buffer = buffer
     source.playbackRate.value = rate
     send.gain.value = gain
-    source.connect(send).connect(effects)
+    source.connect(send).connect(spoken ? voice : effects)
     source.start(ctx.currentTime + delay)
   }
   function sound(
@@ -93,15 +100,14 @@ export function audioEngine(s: Ride) {
     delay = 0,
     type: OscillatorType | 'noise' = 'sine',
     formant = 0,
-    spoken = false,
   ) {
-    if (!ctx || s.mute || !(spoken ? s.voice : s.sfx)) return
+    if (!ctx || s.mute || !s.sfx) return
     const t = ctx.currentTime + delay
     const envelope = ctx.createGain()
     envelope.gain.setValueAtTime(0, t)
     envelope.gain.linearRampToValueAtTime(gain, t + 0.012)
     envelope.gain.exponentialRampToValueAtTime(0.0001, t + duration)
-    envelope.connect(spoken ? voice : effects)
+    envelope.connect(effects)
     const source = type === 'noise' ? ctx.createBufferSource() : ctx.createOscillator()
     if (source instanceof OscillatorNode) {
       source.type = type as OscillatorType
@@ -122,27 +128,14 @@ export function audioEngine(s: Ride) {
     source.start(t)
     source.stop(t + duration)
   }
-  function shout(db: number, mega: boolean, echo: number) {
+  function shout(db: number, mega: boolean, echo: number, lead: number | undefined) {
     const level = tier(db)
     mix(level)
     const power = (0.087 + level * 0.048) * (mega ? 1.35 : 1) * (echo > 1 ? 1.18 : 1)
     if (echo > 1) play('chime', 0.48, echo === 2 ? 1 : echo === 3 ? 1.28 : 1.63)
-    const useSpeech = s.voice && !s.mute && speech && speech.getVoices().length > 0
-    if (!useSpeech && s.voice && !s.mute && s.levels[0]) {
-      const span = mega ? 0.34 : 0.18
-      // /fʌ/ /juː/ /deɪv/ — the last vowel glides into a voiced fricative.
-      sound(0, 0, 0.11, power, 0, 'noise', 3700, true)
-      for (const [offset, first, second] of [
-        [0.23, 760, 1250],
-        [1, 360, 870],
-        [2, 560, 1920],
-        [2.5, 340, 2260],
-      ]) {
-        for (const band of [first, second])
-          sound(218, 151, span * 1.33, power, offset * span, 'sawtooth', band, true)
-      }
-      sound(0, 0, 0.062, power, 1.91 * span, 'noise', 2450, true)
-      sound(0, 0, 0.16, power * 0.65, 3 * span, 'noise', 1320, true)
+    const now = performance.now() / 1000
+    if (lead !== undefined) {
+      play(crew[lead], 0.8 + level * 0.065 + (mega ? 0.15 : 0), rates[lead] * (mega ? 0.93 : 1), 0, true)
     }
     sound(128 + level * 4, level >= 2 ? 34 : 71, 0.236 + 0.036 * level, power * (mega ? 1.84 : 1.32))
     if (level >= 1 || echo > 1) {
@@ -162,7 +155,6 @@ export function audioEngine(s: Ride) {
         )
       }
     }
-    const now = performance.now() / 1000
     if (
       clips.crowd &&
       s.sfx &&
@@ -173,30 +165,21 @@ export function audioEngine(s: Ride) {
       lastCrowd = now
       play('crowd', 0.42 + level * 0.167 + (echo > 1 ? 0.31 : 0), 1.09 - Math.random() * 0.19, 0.24)
     }
-    if (useSpeech && s.levels[0] && (mega || now - lastTalk > 0.74)) {
-      lastTalk = now
-      speech.cancel()
-      const line = new SpeechSynthesisUtterance('Fuh you Dave!')
-      line.lang = 'en-US'
-      line.volume = (Math.min(1, 0.36 + level * 0.112 + (mega ? 0.18 : 0)) * s.levels[0]) / 100
-      line.pitch = 1.12 + Math.random() * 0.33
-      line.rate = (mega ? 0.91 : 1.24) + Math.random() * 0.21
-      speech.speak(line)
-      if (level >= 3 || s.owned[6]) {
-        const response = new SpeechSynthesisUtterance('Fuh you Dave!')
-        response.lang = 'en-US'
-        response.pitch = 0.97 + Math.random() * 0.14
-        response.rate = 1.52
-        response.volume = line.volume * 0.52
-        speech.speak(response)
-      }
-    }
   }
   return {
     unlock,
     mix,
     shout,
-    stop: (cue: Cue) => play(cue, cue === 'bell' ? 0.29 : cue === 'doors' ? 0.46 : 0.21),
+    pulse() {
+      if (!s.encore) return 0
+      const beat = ctx?.state === 'running' ? ctx.currentTime - loopStart : s.encore
+      return 0.5 + 0.5 * Math.cos(beat * Math.PI * 4)
+    },
+    stop(cue: Cue, level: number) {
+      if (cue !== 'bell') mix(level)
+      play(cue, cue === 'bell' ? 0.29 : cue === 'doors' ? 0.46 : 0.21)
+    },
+    bass: () => play('crowd', 0.69, 0.82),
     ding: () => sound(1360, 1330, 0.64, 0.17),
     brakes: () => sound(0, 0, 0.94, 0.33, 0, 'noise', 1950),
   }

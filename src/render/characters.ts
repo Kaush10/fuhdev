@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { roster, type Rider } from '../data/roster'
 import { box, canvas, group, panel, tint, movingBlocks, weld } from './blocks'
+import type { banter } from '../banter'
 import { mood, type Ride } from '../game'
 
 const faces = ['idle', 'smirk', 'wide', 'laugh', 'cringe', 'shout'] as const
@@ -325,17 +326,34 @@ function arm(
     box(item, 0x59203a, 0, 0.26, 0.577, 0.48, 0.48, 0.03)
     box(item, 0xffbe21, 0, 0.26, 0.6, 0.193, 0.193, 0.06)
   }
-  return (t: number, s: Ride, phase: number, shout: boolean, laugh: boolean, beat: number, hit: number) => {
+  const pointing = 'age' in r && side === (r.name === 'Jay' || r.name === 'Z' ? 1 : -1)
+  const finger = group(hand)
+  if (pointing) box(finger, r.skin, 0, 0.082, 0.178, 0.084, 0.088, 0.231)
+  return (
+    t: number,
+    s: Ride,
+    phase: number,
+    shout: boolean,
+    laugh: boolean,
+    beat: number,
+    hit: number,
+    bend: number,
+  ) => {
     const mic = lead && !!s.owned[5]
-    const phone = dev && phase < 3 && side === -1
+    const phone = dev && (phase < 3 || phase === 4) && side === -1
     const recording = camera && !!s.owned[3]
     item.visible = phone || mic || recording
     flash.visible = recording && (hit > 0.87 || Math.sin(t * 5) > 0.96)
     hand.rotation.set(0, 0, 0)
     elbow.set(side * (width / 2 + 0.116), h - 0.437, 0.107)
     wrist.set(side * 0.352, h - 0.605, 0.453 + beat * 0.032)
-    if (phone) {
-      const scroll = phase === 2
+    finger.visible = pointing && shout && !recording
+    if (finger.visible) {
+      elbow.set(side * 0.47, h + 0.22, 0.382)
+      wrist.set(side * 0.419, h + 0.58, 0.76)
+      hand.rotation.set(-0.39, -side * 0.27, 0)
+    } else if (phone) {
+      const scroll = phase === 2 || phase === 4
       wrist.set(-0.217, h + (scroll ? 0.072 : -0.16) + beat * (scroll ? 0.047 : 0.012), 0.666)
       elbow.z = 0.309
       hand.rotation.set(scroll ? -0.07 + beat * 0.154 : -0.34, 0.223, -0.09)
@@ -355,14 +373,29 @@ function arm(
       elbow.set(side * 0.59, h - 0.006, 0.389)
       wrist.set(side * 0.287, h + 0.266, 0.514)
       hand.rotation.set(-0.29, side * 0.65, side * 0.482)
+    } else if (r.name === 'Jersey' && side === 1 && laugh) {
+      elbow.set(0.61, h - 0.21, 0.21)
+      wrist.set(0.877 + beat * 0.127, h - 0.09, 0.12)
+      hand.rotation.z = -1.14
+    } else if (r.name === 'Ginger' && bend) {
+      // Bring the wrist down onto the fixed knee as the torso folds forward.
+      const y = 0.204 + 0.31 * (0.5 + 0.5 * beat)
+      const angle = body.rotation.x
+      wrist.set(
+        side * 0.263,
+        y * Math.cos(angle) + 0.55 * Math.sin(angle),
+        0.55 * Math.cos(angle) - y * Math.sin(angle),
+      )
+      elbow.set(side * 0.54, h - 0.344, 0.21)
+      hand.rotation.z = side * 1.38
     } else if ((dev && phase === 5) || (laugh && r.name !== 'Ginger' && side === 1)) {
       elbow.set(side * 0.675, h + 0.17, 0.17)
       wrist.set(side * (0.685 + beat * 0.069), h + 0.601 + beat * 0.089, 0.258)
       hand.rotation.z = -side * 0.28
     } else if (r.name === 'Mo' && s.owned[2]) {
       wrist.set(side * 0.17, h - 0.052 + side * beat * 0.172, 0.573)
-    } else if (dev && phase === 2) {
-      wrist.set(-0.067, h + 0.1 + beat * 0.097, 0.503)
+    } else if (dev && (phase === 2 || phase === 4)) {
+      wrist.set(-0.056, h + 0.121 + Math.sin(19 * t) * 0.109, 0.59)
       elbow.z = 0.312
     }
     segment(upper, shoulder, elbow)
@@ -371,7 +404,8 @@ function arm(
   }
 }
 
-export function characters(bus: T.Group, scene: T.Scene) {
+export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<typeof banter>) {
+  const heads: T.Group[] = []
   const limbs = movingBlocks()
   const positions = [
     [0, 0, -3.55],
@@ -441,6 +475,7 @@ export function characters(bus: T.Group, scene: T.Scene) {
     base.matrixAutoUpdate = false
     const neck = h + (tall ? 0.507 : 0.462)
     const head = group(body, 0, neck, 0.035)
+    heads.push(head)
     box(head, r.skin, 0, 0.014, 0, 0.785, 0.729, 0.718)
     box(head, r.skin, 0, -0.163, 0.006, 0.716, 0.451, 0.744)
     cut(head, r)
@@ -467,21 +502,33 @@ export function characters(bus: T.Group, scene: T.Scene) {
     return (t: number, s: Ride, phase: number, level: number, hit: number, inhale: number, mega: number) => {
       const crash = phase === 5,
         beat = Math.sin(t * 12 + i * 1.71)
+      const slot = front ? speech.front : speech.back
+      const talking = slot.rider === i && slot.time > 0
       const answer =
         front &&
-        (hit > 0.112 || (i === 8 && s.owned[1] > 0 && beat > 0.29) || (s.owned[6] > 0 && beat > 0.01))
+        (talking ||
+          hit > 0.112 ||
+          (i === 8 && s.owned[1] > 0 && beat > 0.29) ||
+          (s.owned[6] > 0 && beat > 0.01))
       const laugh =
         !dev &&
         !front &&
-        (crash || mega > 0.09 || phase >= 3 || (level >= 2 && Math.sin(t * 3.4 + i) > 1.04 - level * 0.36))
-      const bend = tall ? Math.max(mega, crash ? Math.sin(Math.PI * (1 - s.crash / 2.4)) : 0) : 0
+        (talking ||
+          crash ||
+          mega > 0.09 ||
+          phase >= 3 ||
+          (level >= 2 && Math.sin(t * 3.4 + i) > 1.04 - level * 0.36))
+      const bend =
+        tall && laugh
+          ? Math.max(mega, crash ? Math.sin(Math.PI * (1 - s.crash / 2.4)) : talking ? 0.59 : 0)
+          : 0
       const shake = laugh || answer || crash ? 0.053 + level * 0.007 : 0.009
       const sway = Math.sin(t * 2.4 + i)
       const sink = dev && (phase === 4 || mega > 0.1)
       body.position.y = 0.71 + Math.abs(beat) * shake + (dev && crash ? 0.191 : sink ? -0.212 : 0)
       body.rotation.z = sway * (shake + 0.017) + beat * shake * 0.52
       body.rotation.x = front
-        ? hit * 0.313 - inhale * 0.276
+        ? (talking ? 0.25 : 0) + hit * 0.29 - inhale * 0.276
         : dev
           ? crash
             ? -0.28
@@ -489,8 +536,11 @@ export function characters(bus: T.Group, scene: T.Scene) {
               ? 0.306
               : phase === 3
                 ? 0.155
-                : -hit * 0.181
+                : phase === 2
+                  ? 0.197 + 0.031 * beat
+                  : -hit * 0.181
           : bend * 0.82 + beat * shake - hit * 0.118
+      body.rotation.y = i === 1 && laugh ? 0.22 : front && talking ? -Math.sign(x) * 0.18 : 0
       head.position.y = neck + 0.014 * Math.sin(4 * t + i) - (sink ? 0.049 : 0)
       head.rotation.x = dev
         ? phase === 0
@@ -538,14 +588,23 @@ export function characters(bus: T.Group, scene: T.Scene) {
       map.offset.set(faces.indexOf(expression) / faces.length, (3 - row) * 0.25)
       jaw.visible = expression === 'laugh' || expression === 'shout'
       jaw.scale.y = 1.02 + beat * 0.263
-      for (const move of arms) move(t, s, phase, answer, laugh, beat, hit)
+      for (const move of arms) move(t, s, phase, answer, laugh, beat, hit, bend)
     }
   })
   const hands = limbs.mount(scene)
-  return (t: number, s: Ride, level: number, hit: number, inhale: number, mega: number, close: boolean) => {
+  function animate(
+    t: number,
+    s: Ride,
+    level: number,
+    hit: number,
+    inhale: number,
+    mega: number,
+    close: boolean,
+  ) {
     hands.count = close ? rearLimbs : limbs.blocks.length
     frontRow.visible = !close
     const phase = mood(s)
     for (let i = 0; i < (close ? 7 : rides.length); i++) rides[i](t, s, phase, level, hit, inhale, mega)
   }
+  return { animate, heads }
 }

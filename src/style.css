@@ -66,6 +66,7 @@ body {
   overflow: hidden;
 }
 #bus,
+#comic,
 #shade {
   position: absolute;
   inset: 0;
@@ -76,6 +77,10 @@ body {
 #bus {
   cursor: pointer;
   will-change: transform;
+  image-rendering: pixelated;
+}
+#comic {
+  pointer-events: none;
   image-rendering: pixelated;
 }
 #shade {
@@ -105,6 +110,7 @@ header {
 }
 #line,
 #sound,
+#postcard,
 #view,
 #quality {
   background: #0b1431ef;
@@ -117,6 +123,7 @@ header {
   font-weight: 700;
 }
 #line {
+  position: relative;
   padding: 4px 10px 4px 6px;
   font: 700 14px var(--pixel);
   gap: 9px;
@@ -137,6 +144,18 @@ header {
 #stop.boarding-now {
   color: #7affc4;
 }
+#loop {
+  position: absolute;
+  inset: auto 3px -2px;
+  height: 4px;
+  background: linear-gradient(to right, var(--gold) var(--progress), #48537a var(--progress));
+  mask: repeating-linear-gradient(to right, #000 0 calc(12.5% - 2px), transparent 0 12.5%);
+}
+#loop.full {
+  background: var(--gold);
+  box-shadow: 0 0 8px var(--gold);
+}
+.boarding #loop,
 .boarding #stop {
   display: none;
 }
@@ -178,6 +197,7 @@ header {
 }
 #sound button:hover,
 #choices button:hover,
+#postcard:hover,
 #view:hover,
 #quality:hover {
   color: var(--gold);
@@ -479,6 +499,14 @@ footer button {
   gap: 8px;
   font-size: 14px;
 }
+#postcard {
+  position: absolute;
+  left: calc(100% + 6px);
+  bottom: 0;
+  justify-content: center;
+  width: 40px;
+  color: var(--gold);
+}
 #view:before {
   content: '';
   display: block;
@@ -509,9 +537,8 @@ footer button {
   font-size: 14px;
   padding: 8px;
 }
-#prize,
+#status,
 #event,
-#buff,
 #lungs {
   position: absolute;
   left: 50%;
@@ -547,10 +574,18 @@ footer button {
 #award {
   color: #7affc4;
 }
-#buff {
-  top: calc(var(--pad) + 144px);
+#status {
+  top: calc(var(--pad) + 146px);
   font-size: 14px;
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  white-space: normal;
+  flex-wrap: wrap;
+  max-width: 96%;
+  width: max-content;
 }
+#status:has(#buff:empty):has(#prize[hidden]),
 #buff:empty {
   display: none;
 }
@@ -571,15 +606,7 @@ footer button {
   font: 700 13px var(--pixel);
 }
 #prize {
-  top: 21%;
-  font: 700 clamp(17px, 2.1cqw, 39px) var(--pixel);
-  transform: translateX(-50%) rotate(-4deg);
-  box-shadow: 0 5px #ff502b;
-}
-#prize small {
-  display: block;
-  font: 400 0.67em var(--heavy);
-  color: var(--white);
+  color: #ff9376;
 }
 #lungs {
   bottom: 23%;
@@ -831,7 +858,7 @@ dialog p {
   #mood {
     font-size: 12px;
   }
-  #buff {
+  #status {
     top: 137px;
   }
 }
@@ -958,8 +985,11 @@ dialog p {
   .balance span {
     font-size: 13px;
   }
-  #buff {
+  #status {
     top: 189px;
+    padding: 5px 7px;
+    font-size: 11px;
+    gap: 2px 6px;
   }
   footer {
     bottom: max(17px, env(safe-area-inset-bottom));
@@ -1019,7 +1049,7 @@ dialog p {
   #action {
     bottom: 0;
   }
-  #buff {
+  #status {
     top: 114px;
   }
   #hint,
@@ -1052,7 +1082,7 @@ dialog p {
     align-self: center;
     grid-row: span 2;
   }
-  #buff {
+  #status {
     top: 155px;
     padding: 3px 6px;
   }
@@ -1098,16 +1128,10 @@ dialog p {
     animation-duration: 0.35s;
   }
 }
-#prize small {
-  margin-top: 0.28em;
-}
-#prize small:last-child {
-  font-family: Space, sans-serif;
-  font-weight: 700;
-  color: var(--blue);
-  font-size: 0.53em;
-}
 @container (max-width:370px) {
+  #shop i {
+    display: none;
+  }
   #line {
     font-size: 9px;
     padding-inline: 4px;
@@ -1244,6 +1268,7 @@ dialog p {
   background: #7bffa1;
 }
 #event[data-bonus='2'] {
+  transform: translate(-50%, 58px);
   pointer-events: none;
   background: #ff9963;
 }
@@ -1251,16 +1276,25 @@ dialog p {
   display: block;
   font-size: 14px;
 }
-#prize {
-  z-index: 1;
-}
 @container (max-width:620px) {
   #sound #mix {
     width: 27px;
     padding: 1px;
   }
-  #prize {
-    top: 26%;
+  #view:before {
+    display: none;
+  }
+  #view,
+  #quality {
+    gap: 4px;
+    padding-inline: 5px;
+  }
+  #shop {
+    padding-inline: 14px;
+  }
+  #postcard {
+    position: static;
+    min-height: 44px;
   }
   #echo {
     bottom: max(178px, calc(161px + env(safe-area-inset-bottom)));
@@ -1273,6 +1307,12 @@ dialog p {
   }
 }
 @container (max-height:560px) {
+  #postcard {
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + 6px);
+    min-height: 34px;
+  }
   #echo {
     bottom: 76px;
     font-size: 11px;

@@ -81,17 +81,12 @@ export function effects(bus: T.Group) {
     bus.add(tag)
     return tag
   }
-  const words = caption('FUH YOU DAVE!', '#fff9cf')
-  const dave = caption('DAVE!!', '#72faff')
-  const roar = caption('FUUUH YOU DAAAVE!!', '#ffe128')
-  const shouts = [words, dave, roar]
-  for (const line of shouts) {
-    line.material.depthTest = false
-    line.renderOrder = 1
+  const blast = group(bus)
+  for (let i = 0; i < 64; i++) {
+    const a = (i * Math.PI) / 32
+    box(blast, i % 4 ? 0xffd21f : 0xffffeb, Math.cos(a), Math.sin(a), 0, 0.064, 0.085, 0.075, true, a)
   }
-  const hype = caption('OHHH!', '#ffe836')
-  const chant = caption('AYYY!', '#72fff6')
-  const returns = [2, 3, 5].map((n) => {
+  const returns = [2, 3, 5, 4, 6, 10].map((n) => {
     const tag = caption(n + '×', '#82ffbc')
     tag.material.depthTest = false
     tag.renderOrder = 2
@@ -100,16 +95,17 @@ export function effects(bus: T.Group) {
   let shower = 0
   let age = 10,
     mega = false,
-    calls = 0
+    finale = 0
   return {
+    returns,
     get overcharge() {
       return mega ? Math.max(0, 1 - age * 1.23) : 0
     },
     reward() {
       shower = 1.4
     },
-    yell(charged: boolean) {
-      calls++
+    yell(charged: boolean, finish: boolean) {
+      if (finish) finale = 1.18
       age = 0
       mega = charged
     },
@@ -118,6 +114,16 @@ export function effects(bus: T.Group) {
       const flashmob = !!s.owned[9],
         crash = s.crash > 0
       shower -= dt
+      finale -= dt
+      const pop = finale > 0
+      const travel = pop ? 1 - finale / 1.18 : 8 - s.bass
+      blast.visible = pop || travel < 1
+      if (blast.visible) {
+        const across = Math.min(1, travel * 2.6)
+        blast.position.set(pop ? 0 : -1.96 * (1 - across), 2.43, pop ? -3 + travel * 9 : 0.56 - travel * 6)
+        blast.scale.setScalar(pop ? 0.45 + travel * 4.2 : 0.16 + across * 1.43)
+        blast.rotation.set(0, cam === 2 ? 0.42 : 0, t * 4)
+      }
       const burst = shower > 0 || crash || (mega && age < 1.1)
       const hit = Math.max(0, 1 - age * 1.42)
       bolts.visible = (flashmob || level >= 4) && (hit > 0.18 || Math.sin(t * 12) > 0.71)
@@ -136,7 +142,7 @@ export function effects(bus: T.Group) {
         g.scale.setScalar((0.37 + travel * 0.657 + level * 0.103) * (burst ? 1.269 : 1))
       }
       rebound.visible = echo >= bounce
-      const activeTag = returns[next === 2 ? 0 : next === 3 ? 1 : 2]
+      const activeTag = returns[(s.encore ? 3 : 0) + (next === 2 ? 0 : next === 3 ? 1 : 2)]
       for (const tag of returns) tag.visible = rebound.visible && tag === activeTag
       if (rebound.visible) {
         const travel = Math.min(1, (echo - bounce) / (1 - bounce))
@@ -148,14 +154,18 @@ export function effects(bus: T.Group) {
         activeTag.position.set(0, rebound.position.y - 0.91, z)
         activeTag.scale.set(3.6, 0.6, 1)
       }
-      pixels.visible = burst || level > 2 || s.frenzy > 0
+      pixels.visible = burst || s.encore > 0 || level > 2 || s.frenzy > 0
       if (pixels.visible) {
+        const spread = pop ? Math.sqrt(1 - finale / 1.18) : 0
         for (let i = 0; i < seeds.length; i++) {
           const { x, y, z } = seeds[i]
           const f = (y + t * 0.63) % 1
-          const size = (burst ? 0.077 : 0.052) * (1 - f)
+          const size = (pop ? 0.094 : burst ? 0.077 : 0.052) * (1 - f)
           dummy.scale.set(size, size * 1.52, size)
-          if (crash) dummy.position.set(x * f * 7, 1.92 + f * Math.sin(z * 125) * 2.41, -3.8 + z * f * 5)
+          if (pop) {
+            dummy.position.set(x * spread * 8, 2 + spread * (y * 8 - 1 - spread * 6), -3.5 + z * spread * 9)
+          } else if (crash)
+            dummy.position.set(x * f * 7, 1.92 + f * Math.sin(z * 125) * 2.41, -3.8 + z * f * 5)
           else dummy.position.set(x * 3, 0.6 + 2.88 * f, z * 7.11 - 4.05)
           dummy.rotation.z = t * 6 + i
           dummy.updateMatrix()
@@ -163,21 +173,6 @@ export function effects(bus: T.Group) {
         }
         pixels.instanceMatrix.needsUpdate = true
       }
-      const tag = mega ? roar : calls % 3 === 0 ? dave : words
-      for (const line of shouts) line.visible = line === tag && age < 0.8 && !crash
-      tag.position.set(
-        0,
-        cam === 1 ? 1.08 + age * 0.83 : cam === 2 ? 2.357 + age : 1.672 + age * 0.67,
-        cam === 1 ? -2.56 : cam === 2 ? 1 - age * 4 : 1.45 - age * 5,
-      )
-      tag.material.rotation = calls % 2 ? 0.081 : -0.068
-      tag.scale.set(3.19, 0.52, 1).multiplyScalar((mega ? 1.37 : 0.917) + level * 0.083)
-      hype.visible = age > 0.95 && !!s.owned[1] && Math.sin(t * 11 + 8) > 0.34
-      hype.position.set(-1.04, 2.78, 3)
-      hype.scale.set(2.13, 0.36, 1)
-      chant.visible = age > 0.95 && !!s.owned[6] && Math.sin(t * 9) > 0
-      chant.position.set(1.49, 2.04, -0.39)
-      chant.scale.set(2.56, 0.42, 1)
       return hit
     },
   }
