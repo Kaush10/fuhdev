@@ -130,7 +130,11 @@ function passenger() {
       requestAnimationFrame(step)
       frame++
       // Walk into jab range before attempting the opening chain.
-      if (!spend && frame < 120) {
+      if (!spend) {
+        if (frame >= 96) {
+          if (frame % 5 === 0) tap('KeyU')
+          return
+        }
         if (frame >= 30 && !(frame % 5)) tap('KeyJ')
         return
       }
@@ -611,9 +615,17 @@ const scenarios = {
       await r.wait(400)
       await r.shot('fight-final-' + size)
     }
-    async function fight() {
-      await r.page.waitForFunction(() => Number(document.querySelector('.combo.you b').textContent) >= 3 && !document.querySelector('.combo.you').hidden, null, { timeout: 60000 })
+    // A guard or a jump can put the first three-hit string after the assist or the super.
+    async function combo() {
+      await r.page.waitForFunction(() => Number(document.querySelector('.combo.you b').textContent) >= 3 && !document.querySelector('.combo.you').hidden, null, { timeout: 120000 })
       await r.shot('fight-combo-' + size)
+    }
+    async function knockout() {
+      await r.see('#banner', 'K.O.!', 100000)
+      await r.wait(250)
+      await r.shot('fight-ko-' + size)
+    }
+    async function fight() {
       await r.page.waitForFunction(() => document.querySelector('[data-act="assist"]').classList.contains('wait'), null, { timeout: 30000 })
       await r.wait(260)
       await r.shot('fight-assist-' + size)
@@ -631,13 +643,10 @@ const scenarios = {
       await r.press('Escape')
       await r.gone('dialog')
       await r.page.evaluate(() => window.brawl())
-      await r.see('#banner', 'K.O.!', 100000)
-      await r.wait(250)
-      await r.shot('fight-ko-' + size)
       await r.page.locator('#result').waitFor({ timeout: 150000 })
       await r.page.evaluate(() => window.rest())
     }
-    await Promise.all([laterRounds(), fight()])
+    await Promise.all([laterRounds(), combo(), knockout(), fight()])
     await r.wait(300)
     await r.shot('fight-result-' + size)
     assert.equal((await r.state()).fights, 1)
