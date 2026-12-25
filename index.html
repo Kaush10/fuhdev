@@ -4,22 +4,24 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#10142c" />
-    <title>Fuh You Dev Tycoon</title>
+    <title>Fuh You Dev Tycoon 2.0</title>
     <link rel="icon" href="./bus.svg" />
   </head>
-  <body class="boarding">
+  <body data-screen="title">
     <main id="stage">
-      <canvas
-        id="bus"
-        aria-label="Moving MTD bus. Tap to yell, or hold and release for a mega echo."
-      ></canvas>
+      <canvas id="bus" aria-label="Moving MTD bus. Tap to yell, or hold and release for a mega echo."></canvas>
       <canvas id="comic" aria-hidden="true"></canvas>
+
       <section id="title">
         <h1 aria-label="Fuh You Dev Tycoon"></h1>
-        <p>Four friends. One bus. Zero indoor voices.</p>
-        <button id="hop" class="cap">Hop on the bus</button>
+        <div id="menu">
+          <button id="hop" class="cap"></button>
+          <p id="progress"></p>
+          <nav id="departures" aria-label="Main menu"></nav>
+        </div>
       </section>
       <div id="city">Champaign–Urbana <b>•</b> Illinois</div>
+
       <header>
         <div id="score" class="plate">
           <b>Aura</b>
@@ -40,12 +42,20 @@
           </div>
         </div>
         <div id="status">
+          <button id="gate" hidden></button>
+          <button id="run" title="Give up (Esc)" hidden>
+            <b></b><strong></strong><span id="lives"></span>
+            <i><i></i></i>
+            <small></small>
+          </button>
+          <div id="strikes" hidden><span>Driver</span><i></i><i></i><i></i></div>
           <div id="buff"></div>
           <div id="prize" hidden></div>
         </div>
         <div id="tactic" role="status" hidden>
           <b></b>
           <div><strong></strong><span></span></div>
+          <i></i>
         </div>
         <div id="notices">
           <div id="award" role="status" hidden></div>
@@ -53,7 +63,7 @@
         </div>
       </header>
       <button id="event" hidden><b></b><span></span></button>
-      <div id="burst"></div>
+      <div id="burst" aria-hidden="true"></div>
       <section id="console">
         <div id="cue">
           <div id="echo" hidden><span></span><i></i></div>
@@ -75,49 +85,39 @@
       </section>
       <footer>
         <div id="cameras">
-          <button id="view"></button>
+          <button id="view" class="key" aria-expanded="false"></button>
           <div id="choices" hidden></div>
         </div>
-        <button id="quality" title="Pixel crispness"><b></b> <span></span></button>
-        <button id="postcard" aria-label="Save Postcard (P)" title="Save Postcard (P)">
+        <button id="postcard" class="key" aria-label="Save Postcard (P)" title="Save Postcard (P)">
           <svg width="22" height="18" viewBox="0 0 11 9" aria-hidden="true">
             <path fill-rule="evenodd" d="M0 2H3V0H8V2H11V9H0ZM3 3V8H8V3ZM4 4H7V7H4Z" />
           </svg>
         </button>
-        <div id="sound">
-          <button id="mix" aria-label="Sound" title="Sound" aria-expanded="false">
-            <svg width="22" height="18" viewBox="0 0 11 9" aria-hidden="true">
-              <path d="M0 3H2V2H3V1H4V0H5V9H4V8H3V7H2V6H0Z" />
-              <path class="waves" d="M6 3H7V6H6ZM8 1H9V2H10V7H9V8H8V7H9V2H8Z" />
-              <path class="muted" d="M6 2H7V3H8V4H9V3H10V2H11V3H10V4H9V5H10V6H11V7H10V6H9V5H8V6H7V7H6V6H7V5H8V4H7V3H6Z" />
-            </svg>
-          </button>
-          <div id="levels" hidden>
-            <button data-audio="voice">Voice</button><input type="range" aria-label="Voice volume" />
-            <button data-audio="sfx">SFX</button><input type="range" aria-label="SFX volume" />
-            <button data-audio="beat">Beat</button><input type="range" aria-label="Beat volume" />
-            <button data-audio="mute">Mute all</button>
-          </div>
-        </div>
-        <button id="shop" class="cap">Shop <em></em></button>
+        <button id="mix" class="key" aria-label="Mute" title="Mute" aria-pressed="false">
+          <svg width="22" height="18" viewBox="0 0 11 9" aria-hidden="true">
+            <path d="M0 3H2V2H3V1H4V0H5V9H4V8H3V7H2V6H0Z" />
+            <path class="waves" d="M6 3H7V6H6ZM8 1H9V2H10V7H9V8H8V7H9V2H8Z" />
+            <path class="muted" d="M6 2H7V3H8V4H9V3H10V2H11V3H10V4H9V5H10V6H11V7H10V6H9V5H8V6H7V7H6V6H7V5H8V4H7V3H6Z" />
+          </svg>
+        </button>
+        <button id="shop" class="cap" title="Transit Hub (M)">Menu <em></em></button>
       </footer>
+
+      <section id="intro">
+        <button id="skip" class="key">Skip</button>
+        <div id="pow" aria-hidden="true" hidden><span>Yo! Go back to</span><b>Middle School!</b></div>
+        <button id="answer" class="cap" hidden>Answer him! <small>Space / Tap</small></button>
+      </section>
+
+      <section id="arena" aria-label="Green Street McDonald’s fight"></section>
+
+      <section id="hub" role="dialog" aria-label="Transit Hub" hidden></section>
+      <div id="doors" aria-hidden="true" hidden>
+        <i></i><i></i>
+        <div><canvas></canvas></div>
+      </div>
+      <p id="caption" role="status" hidden><b></b><span></span></p>
     </main>
-    <aside hidden>
-      <div id="bar">
-        <i class="bolt"></i><strong></strong><span>Aura</span
-        ><button id="close" aria-label="Close shop">✕</button>
-      </div>
-      <nav><button>Shop</button><button>Upgrades</button><button>Routes</button><button>Stats</button></nav>
-      <div id="bulk" role="group" aria-label="Buy quantity">
-        <span>Buy</span><button aria-pressed="true">1×</button><button aria-pressed="false">10×</button
-        ><button aria-pressed="false">Max</button>
-      </div>
-      <div id="items"></div>
-    </aside>
-    <div id="doors" aria-hidden="true" hidden>
-      <i></i><i></i>
-      <div><canvas></canvas><span>Watch your step</span></div>
-    </div>
     <dialog>
       <div id="dialog-title"></div>
       <strong></strong>
@@ -125,7 +125,7 @@
       <textarea hidden aria-label="Save string" spellcheck="false" rows="4"></textarea>
       <div class="stub">
         <button id="confirm" class="cap"></button>
-        <button id="cancel">Stay on this bus</button>
+        <button id="cancel"></button>
       </div>
     </dialog>
     <script type="module" src="/src/main.ts"></script>

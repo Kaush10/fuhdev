@@ -1,0 +1,1042 @@
+/* The ride. Everything here steps aside for the title, the cold open, the hub and the arena. */
+body:not([data-screen='ride']) :is(#stage > header, #event, #burst, #console, footer),
+body.browsing :is(#stage > header, #event, #burst, #console, footer) {
+  display: none;
+}
+#stage > header {
+  position: absolute;
+  top: max(env(safe-area-inset-top), var(--pad));
+  left: var(--pad);
+  right: var(--pad);
+  display: grid;
+  grid-template:
+    'score line dev' auto
+    'notices status tactic' auto / minmax(150px, 1fr) minmax(0, 540px) minmax(190px, 1fr);
+  gap: 10px 16px;
+  align-items: start;
+  pointer-events: none;
+}
+#score {
+  grid-area: score;
+  justify-self: start;
+  position: relative;
+  min-width: 186px;
+  padding: 7px 18px 8px 26px;
+  color: var(--ink);
+  --notch: repeating-linear-gradient(#0000 0 5px, var(--paper) 5px 11px);
+  background:
+    linear-gradient(var(--route) 0 0) 5px 0 / 11px 100% no-repeat,
+    var(--notch) 0 3px / 5px 100% no-repeat,
+    var(--notch) 100% 3px / 5px 100% no-repeat,
+    linear-gradient(var(--paper) 0 0) 5px 0 / calc(100% - 10px) 100% no-repeat;
+}
+#score::before {
+  content: '';
+  position: absolute;
+  inset: 5px 5px -5px;
+  background: #0a0d2099;
+  z-index: -1;
+}
+#score > b,
+#dev b {
+  font: 400 18px/0.9 var(--led);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+#score > b {
+  color: var(--faded);
+}
+#score div {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font: 400 40px/0.8 var(--led);
+  margin: 2px 0 4px;
+}
+#score .bolt {
+  color: var(--alarm);
+}
+#income {
+  color: var(--faded);
+  font-size: 15px;
+  white-space: nowrap;
+}
+#line {
+  grid-area: line;
+  position: relative;
+  padding: 7px 8px 22px;
+  border-radius: 5px;
+  background: var(--glass);
+  box-shadow:
+    inset 0 2px #4a2c22,
+    0 0 0 3px var(--case),
+    0 5px 0 3px #0a0d2099;
+}
+#sign {
+  display: block;
+  width: 100%;
+  height: 33px;
+}
+#route,
+#stop {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+}
+/* Eight stops to an Encore, filled as the bus reaches them. */
+#loop {
+  --stops: radial-gradient(circle, #000 5px, #0000 5.5px) 0 0 / 12.5% 100%;
+  position: absolute;
+  inset: auto 8px 4px;
+  height: 14px;
+  background:
+    linear-gradient(90deg, var(--route) var(--progress), #0000 0),
+    #5a3a2a;
+  mask:
+    var(--stops),
+    linear-gradient(#000 0 0) 50% 50% / 87.5% 3px no-repeat;
+}
+#loop.full {
+  background: #fff3b0;
+}
+#dev {
+  grid-area: dev;
+  justify-self: end;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: min(100%, 268px);
+  padding: 7px 12px 7px 7px;
+  border-radius: 5px;
+  background: linear-gradient(var(--paper) 0 0);
+  color: var(--ink);
+  box-shadow:
+    0 0 0 3px var(--case),
+    0 5px 0 3px #0a0d2099;
+}
+#dev canvas {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  background: #58b7e8;
+  box-shadow: 0 0 0 2px var(--ink);
+}
+#dev > div {
+  flex: 1;
+  min-width: 0;
+}
+#mood {
+  display: block;
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+#dev .meter {
+  position: relative;
+  height: 14px;
+  margin: 4px 0;
+  background: var(--crease);
+  box-shadow: 0 0 0 2px var(--ink);
+}
+#dev .meter::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, #0000 0 calc(10% - 2px), var(--ink) 0 10%);
+}
+#health {
+  height: 100%;
+  background: #2fae62;
+  transform-origin: left;
+}
+:is([data-mood='2'], [data-mood='3']) #health {
+  background: #f0a01c;
+}
+[data-mood='4'] #health {
+  background: var(--alarm);
+}
+#dev[data-mood='5'] {
+  background: var(--alarm);
+  color: #fff;
+}
+
+/* Under the sign: what is live right now */
+#status {
+  grid-area: status;
+  justify-self: center;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+}
+#buff,
+#prize,
+#strikes {
+  padding: 3px 12px 5px;
+  border-radius: 3px;
+  background: var(--glass);
+  color: #fff3b0;
+  font: 400 22px/1 var(--led);
+  letter-spacing: 0.02em;
+  box-shadow: 0 0 0 3px var(--case);
+}
+#prize {
+  background: var(--alarm);
+  color: #fff;
+}
+#buff:empty {
+  display: none;
+}
+#strikes {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--lamp);
+}
+#strikes i {
+  width: 15px;
+  height: 15px;
+  background: #4a2418;
+}
+#strikes i.on {
+  background: var(--alarm);
+  box-shadow: 0 0 0 2px #ffb09a;
+}
+#gate {
+  padding: 6px 15px 8px;
+  border-radius: 4px;
+  background: var(--go);
+  color: #06301d;
+  font: 400 24px/1 var(--led);
+  letter-spacing: 0.02em;
+  box-shadow:
+    0 4px #1f9d5f,
+    0 0 0 3px var(--case),
+    0 4px 0 3px var(--case);
+  pointer-events: auto;
+  animation: hail 0.9s steps(2) infinite;
+}
+#gate[data-next='boss'] {
+  background: var(--stop);
+  color: var(--ink);
+  box-shadow:
+    0 4px var(--stop-lip),
+    0 0 0 3px var(--case),
+    0 4px 0 3px var(--case);
+}
+#gate[data-next='final'] {
+  background: #ffc72c;
+  color: #a3141b;
+}
+#gate:active {
+  translate: 0 3px;
+}
+#run {
+  display: grid;
+  grid-template: 'name time' auto 'bar lives' auto 'goal goal' auto / 1fr auto;
+  gap: 3px 14px;
+  align-items: center;
+  width: 420px;
+  max-width: 100%;
+  padding: 7px 12px 8px;
+  border-radius: 5px;
+  background: var(--alarm);
+  text-align: left;
+  box-shadow:
+    inset 0 2px #ff8d73,
+    0 0 0 3px var(--case),
+    0 5px 0 3px #0a0d2099;
+  pointer-events: auto;
+}
+#run > i {
+  grid-area: bar;
+}
+#lives {
+  grid-area: lives;
+}
+#run > b,
+#run > strong {
+  font: 400 25px/0.95 var(--led);
+}
+#run > strong {
+  color: #fff3b0;
+  font-size: 32px;
+  text-align: right;
+}
+#run > i {
+  height: 14px;
+  background: #7c150c;
+}
+#run > i > i {
+  display: block;
+  height: 100%;
+  background: #fff3b0;
+  transform-origin: left;
+}
+#lives {
+  color: #fff3b0;
+  font-size: 17px;
+  line-height: 0.8;
+  letter-spacing: 2px;
+  text-align: right;
+}
+#run small {
+  grid-area: goal;
+  font-size: 16px;
+}
+#tactic {
+  grid-area: tactic;
+  justify-self: end;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 250px;
+  padding: 8px 14px 15px 9px;
+  border-radius: 5px;
+  background: var(--enamel);
+  box-shadow:
+    inset 0 2px #5464c4,
+    0 0 0 3px var(--case),
+    0 5px 0 3px #0a0d2099;
+  overflow: hidden;
+  animation: slip 0.26s var(--snap);
+}
+#tactic b {
+  padding: 5px 7px 7px;
+  background: var(--stop);
+  color: var(--ink);
+  font: 400 24px/0.9 var(--led);
+  transform: rotate(-5deg);
+}
+#tactic strong {
+  display: block;
+  font: 400 23px/0.9 var(--led);
+  color: var(--stop);
+}
+#tactic span {
+  font-size: 16px;
+}
+#tactic > i {
+  position: absolute;
+  inset: auto 0 0;
+  height: 7px;
+  background: var(--stop);
+  transform-origin: left;
+}
+/* A clapback: hold while it is red, yell when it turns green. */
+#tactic[data-phase='wait'] {
+  background: var(--alarm);
+}
+#tactic[data-phase='open'] {
+  background: var(--go);
+  color: #06301d;
+}
+#tactic[data-phase='open'] strong {
+  color: inherit;
+}
+#tactic[data-phase='open'] > i {
+  background: #06301d;
+}
+
+/* Slips the farebox prints */
+#notices {
+  grid-area: notices;
+  display: grid;
+  justify-items: start;
+  gap: 7px;
+}
+#toast,
+#award {
+  padding: 7px 14px 8px 16px;
+  background:
+    linear-gradient(var(--route) 0 0) 0 0 / 7px 100% no-repeat,
+    var(--paper);
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 700;
+  box-shadow: 4px 5px #0a0d2099;
+  animation: slip 0.22s var(--snap);
+}
+#award {
+  background:
+    linear-gradient(#2fae62 0 0) 0 0 / 7px 100% no-repeat,
+    var(--paper);
+}
+
+/* Yell console */
+#console {
+  position: absolute;
+  left: 50%;
+  bottom: max(env(safe-area-inset-bottom), var(--pad));
+  width: min(440px, 36cqw);
+  transform: translateX(-50%);
+}
+#decibels {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  padding: 5px 11px 8px;
+  border-radius: 7px 7px 0 0;
+  background: var(--glass);
+  box-shadow:
+    inset 0 2px #4a2c22,
+    0 0 0 4px var(--case);
+}
+#tier {
+  align-self: center;
+  color: var(--lamp);
+  font: 400 23px/1 var(--led);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+#decibels > div {
+  color: #fff3b0;
+  font: 400 23px/1 var(--led);
+}
+#db {
+  display: inline-block;
+  font: 400 40px/0.76 var(--led);
+  transform-origin: 100% 100%;
+}
+#vu {
+  grid-column: span 2;
+  width: 100%;
+  height: 18px;
+  margin-top: 5px;
+}
+#yell {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 11px 0 12px;
+  border-radius: 0 0 8px 8px;
+  font-size: 46px;
+  line-height: 0.8;
+  touch-action: none;
+}
+#yell em {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 9px;
+}
+#yell i {
+  width: 22px;
+  height: 7px;
+  background: #b98317;
+}
+#yell.beat {
+  background: linear-gradient(#fff7c4 0 48%, #ffe66b 48%);
+}
+#yell.beat[data-beat='0'] i:nth-child(1),
+#yell.beat[data-beat='1'] i:nth-child(2),
+#yell.beat[data-beat='2'] i:nth-child(3),
+#yell.beat[data-beat='3'] i:nth-child(4) {
+  background: var(--alarm);
+  box-shadow: 0 0 0 3px var(--ink);
+}
+#yell.silent {
+  background: #6d7192;
+  color: #fff6df;
+  box-shadow:
+    inset 0 3px #8b90b4,
+    0 6px #41456a,
+    0 0 0 4px var(--case),
+    0 6px 0 4px var(--case);
+}
+#hint {
+  margin-top: 17px;
+  text-align: center;
+  font-size: 15px;
+  white-space: nowrap;
+  text-shadow: var(--outline);
+}
+#hint b {
+  padding: 0 5px 1px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 17px/1 var(--led);
+  text-shadow: none;
+}
+#cue {
+  position: absolute;
+  inset: auto 0 calc(100% + 14px);
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+#echo,
+#lungs {
+  position: relative;
+  padding: 3px 16px 6px;
+  border-radius: 4px;
+  background: var(--glass);
+  color: var(--lamp);
+  font: 400 24px/0.9 var(--led);
+  text-align: center;
+  white-space: nowrap;
+  box-shadow: 0 0 0 4px var(--case);
+}
+#echo {
+  min-width: 156px;
+  padding-bottom: 11px;
+  overflow: hidden;
+}
+#echo i {
+  position: absolute;
+  inset: auto 0 0;
+  height: 6px;
+  background: currentColor;
+  transform-origin: left;
+}
+#echo.ready {
+  background: var(--go);
+  color: #06301d;
+  box-shadow:
+    0 0 0 4px var(--case),
+    0 0 0 8px var(--go);
+}
+#lungs {
+  min-width: 270px;
+}
+#lungs div {
+  position: relative;
+  height: 18px;
+  margin-top: 5px;
+  background: #3c2013;
+}
+#lungs i,
+#lungs b {
+  position: absolute;
+  inset: 0 auto;
+}
+#lungs i {
+  right: 6%;
+  background: var(--go);
+}
+#lungs b {
+  width: 6px;
+  margin: -3px;
+  background: #fff;
+}
+
+/* Keys along the sill */
+footer {
+  position: absolute;
+  left: var(--pad);
+  right: var(--pad);
+  bottom: max(env(safe-area-inset-bottom), var(--pad));
+  display: flex;
+  align-items: end;
+  gap: 8px;
+  pointer-events: none;
+}
+footer button {
+  pointer-events: auto;
+}
+#cameras {
+  position: relative;
+}
+#view::before {
+  content: '';
+  width: 17px;
+  height: 13px;
+  margin-right: 8px;
+  background: var(--stop);
+  clip-path: polygon(0 0, 70% 0, 70% 30%, 100% 5%, 100% 95%, 70% 70%, 70% 100%, 0 100%);
+}
+#mix .muted,
+#mix[aria-pressed='true'] .waves {
+  display: none;
+}
+#mix[aria-pressed='true'] .muted {
+  display: inline;
+  fill: #ff7a5c;
+}
+#choices {
+  position: absolute;
+  bottom: calc(100% + 11px);
+  left: 0;
+  z-index: 3;
+  padding: 7px;
+  border-radius: 5px;
+  background: var(--case);
+  box-shadow: 0 0 0 3px #48539a;
+  white-space: nowrap;
+}
+#choices button {
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 14px;
+  text-align: left;
+  font-size: 17px;
+}
+#choices button:hover {
+  background: var(--enamel);
+}
+#shop {
+  margin-left: auto;
+  background: linear-gradient(#4d78ff 0 48%, #3461ee 48%);
+  color: #fff;
+  font-size: 34px;
+  box-shadow:
+    inset 0 3px #9ab4ff,
+    0 6px #1c348f,
+    0 0 0 4px var(--case),
+    0 6px 0 4px var(--case),
+    0 10px 0 4px #0a0d2066;
+}
+#shop:hover:enabled {
+  background: linear-gradient(#6a8fff 0 48%, #4a74f7 48%);
+}
+#shop:active {
+  box-shadow:
+    inset 0 3px #7f9dfa,
+    0 1px #1c348f,
+    0 0 0 4px var(--case),
+    0 1px 0 4px var(--case);
+}
+#shop em {
+  position: absolute;
+  right: -9px;
+  top: -15px;
+  min-width: 30px;
+  padding: 1px 6px 3px;
+  background: var(--alarm);
+  font: 400 26px/0.95 var(--led);
+  text-align: center;
+  box-shadow: 0 0 0 3px var(--case);
+}
+#shop em:empty {
+  display: none;
+}
+
+/* Floating numbers and golden events */
+#burst {
+  position: absolute;
+  inset: 65% 0 auto;
+}
+#burst b {
+  position: absolute;
+  color: var(--stop);
+  font: 400 clamp(38px, 3.9cqw, 62px) / 0.8 var(--led);
+  text-align: center;
+  white-space: nowrap;
+  text-shadow:
+    0 4px var(--case),
+    3px 0 var(--case),
+    -3px 0 var(--case),
+    0 -3px var(--case);
+  pointer-events: none;
+  animation: pop 0.94s ease-out forwards;
+}
+#burst .first {
+  top: -20cqh !important;
+  color: #fff;
+  font-size: clamp(56px, 9.4cqw, 150px);
+  animation: announce 1.5s ease-out forwards;
+}
+#burst small {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--go);
+  font-size: 0.62em;
+}
+#event {
+  position: absolute;
+  left: clamp(104px, var(--x), calc(100% - 104px));
+  top: clamp(150px, var(--y), calc(100% - 270px));
+  transform: translate(-50%, 42px);
+  padding: 7px 15px 9px;
+  border-radius: 5px;
+  background: var(--stop);
+  color: var(--ink);
+  font-size: 17px;
+  white-space: nowrap;
+  box-shadow:
+    0 0 0 4px var(--case),
+    0 0 0 8px #fff3b0;
+  animation: float 0.73s ease-in-out infinite alternate;
+}
+#event::before {
+  content: '';
+  position: absolute;
+  top: -20px;
+  left: calc(50% - 10px);
+  border: 10px solid #0000;
+  border-bottom-color: #fff3b0;
+  border-top: 0;
+}
+#event b {
+  display: block;
+  font: 400 25px/0.95 var(--led);
+}
+#event[data-bonus='1'] {
+  background: var(--go);
+}
+#event[data-bonus='2'] {
+  left: 12%;
+  top: 44%;
+  animation: none;
+  transform: none;
+  background: #ff9963;
+  text-transform: uppercase;
+  box-shadow:
+    0 4px #c44028,
+    0 0 0 4px var(--case),
+    0 4px 0 4px var(--case);
+}
+#event[data-bonus='2']::before {
+  display: none;
+}
+@keyframes pop {
+  0% {
+    transform: translate(-50%, 0) scale(0.75);
+  }
+  18% {
+    transform: translate(-50%, -20px) scale(1.16);
+  }
+  100% {
+    transform: translate(-50%, -74px);
+    opacity: 0;
+  }
+}
+@keyframes announce {
+  0% {
+    transform: translate(-50%, 0) scale(0.3);
+  }
+  12% {
+    transform: translate(-50%, 0) scale(1.12);
+  }
+  18%,
+  72% {
+    transform: translate(-50%, 0);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -30px);
+    opacity: 0;
+  }
+}
+@keyframes float {
+  to {
+    translate: 0 -9px;
+  }
+}
+@keyframes hail {
+  to {
+    filter: brightness(1.12);
+  }
+}
+
+/* Riding subtitles sit by the sill, clear of the console. */
+[data-screen='ride']:not(.browsing) #caption {
+  left: var(--pad);
+  bottom: calc(max(env(safe-area-inset-bottom), var(--pad)) + 60px);
+  max-width: min(400px, 29cqw);
+  translate: 0;
+}
+
+@container (max-width: 1100px) {
+  #stage > header {
+    grid-template-columns: auto minmax(0, 1fr) minmax(190px, auto);
+    gap: 10px 12px;
+  }
+  #score {
+    min-width: 160px;
+  }
+  #dev canvas {
+    width: 52px;
+    height: 52px;
+  }
+  #view::before {
+    display: none;
+  }
+}
+@container (max-width: 760px) or (aspect-ratio < 1) {
+  #stage > header {
+    grid-template:
+      'line line' auto
+      'score dev' auto
+      'status status' auto
+      'tactic tactic' auto
+      'notices notices' auto / minmax(0, 0.86fr) minmax(0, 1fr);
+    gap: 9px;
+  }
+  #sign {
+    height: 27px;
+  }
+  #line {
+    padding: 6px 6px 18px;
+  }
+  #loop {
+    inset-inline: 6px;
+    bottom: 2px;
+  }
+  #score {
+    width: 100%;
+    min-width: 0;
+    height: 66px;
+    padding: 0 8px 0 23px;
+    align-content: center;
+  }
+  #score > b {
+    display: none;
+  }
+  #score div {
+    margin-top: 0;
+    font-size: 36px;
+  }
+  #dev {
+    width: 100%;
+    height: 66px;
+    padding: 5px 9px 5px 5px;
+    gap: 9px;
+  }
+  #dev b {
+    font-size: 17px;
+  }
+  #dev .meter {
+    height: 11px;
+    margin: 3px 0;
+  }
+  #mood {
+    font-size: 15px;
+  }
+  #tactic {
+    justify-self: center;
+    min-width: 0;
+    padding: 5px 13px 12px 8px;
+  }
+  #status {
+    justify-self: stretch;
+  }
+  #run {
+    width: 100%;
+    padding: 4px 11px 6px;
+  }
+  #run > strong {
+    font-size: 28px;
+  }
+  #run > i {
+    height: 10px;
+  }
+  #buff,
+  #prize,
+  #strikes {
+    font-size: 21px;
+  }
+  #console {
+    width: calc(100% - 2 * var(--pad) - 8px);
+    max-width: 460px;
+    bottom: calc(max(env(safe-area-inset-bottom), var(--pad)) + 76px);
+  }
+  #yell {
+    padding: 15px 0;
+    font-size: 52px;
+  }
+  #hint {
+    display: none;
+  }
+  #shop {
+    padding: 0.3em 0.62em 0.32em;
+    margin-bottom: 6px;
+  }
+  #view {
+    font-size: 15px;
+    padding-inline: 9px;
+  }
+  #notices {
+    justify-items: center;
+    text-align: center;
+  }
+  #burst {
+    top: 56%;
+  }
+  #burst b {
+    font-size: clamp(34px, 11cqw, 48px);
+  }
+  #burst .first {
+    font-size: 15cqw;
+  }
+  #shop em {
+    right: -8px;
+    top: -19px;
+    font-size: 22px;
+  }
+  #event {
+    font-size: 16px;
+    padding: 5px 11px 7px;
+  }
+  #event[data-bonus='2'] {
+    left: 12px;
+    top: 36%;
+  }
+  /* Subtitles rest on the console and push the timing cue up a row. */
+  [data-screen='ride']:not(.browsing) #caption {
+    left: 50%;
+    bottom: calc(max(env(safe-area-inset-bottom), var(--pad)) + 266px);
+    max-width: calc(100% - 2 * var(--pad));
+    translate: -50%;
+    font-size: 17px;
+  }
+  #caption b {
+    margin-right: 7px;
+    font-size: 19px;
+  }
+  #stage:has(#caption:not([hidden])) #cue {
+    bottom: calc(100% + 56px);
+  }
+}
+@container (max-width: 375px) {
+  #score {
+    padding: 0 3px 0 16px;
+  }
+  #income {
+    font-size: 13px;
+  }
+  #event[data-bonus='2'] {
+    padding-inline: 6px;
+    font-size: 13px;
+  }
+  #event[data-bonus='2'] b {
+    font-size: 21px;
+  }
+  #dev {
+    gap: 7px;
+    padding-right: 6px;
+  }
+  #dev canvas {
+    width: 44px;
+    height: 44px;
+  }
+  #dev b {
+    font-size: 15px;
+  }
+  #mood {
+    font-size: 13px;
+  }
+  footer {
+    gap: 6px;
+  }
+  footer .key {
+    min-width: 40px;
+    padding-inline: 8px;
+    font-size: 14px;
+  }
+  #shop {
+    font-size: 27px;
+  }
+  #gate {
+    font-size: 21px;
+  }
+}
+@container (max-width: 330px) {
+  #dev canvas {
+    display: none;
+  }
+}
+/* A 568px phone: the console gives up height first. */
+@container (max-height: 650px) and (width < 480px) {
+  #console {
+    bottom: 80px;
+  }
+  #yell {
+    padding: 9px 0;
+    font-size: 40px;
+  }
+  #vu {
+    height: 10px;
+  }
+  #db {
+    font-size: 31px;
+  }
+  #tier {
+    font-size: 19px;
+  }
+  #score,
+  #dev {
+    height: 54px;
+  }
+  #score div {
+    font-size: 30px;
+  }
+  #stage > header {
+    gap: 7px;
+  }
+  #run small {
+    font-size: 14px;
+    line-height: 1;
+  }
+  [data-screen='ride']:not(.browsing) #caption {
+    bottom: 216px;
+    font-size: 15px;
+  }
+  #stage:has(#caption:not([hidden])) #cue {
+    bottom: calc(100% + 48px);
+  }
+  #event[data-bonus='2'] {
+    top: 46%;
+  }
+}
+/* A phone held sideways */
+@container (max-height: 560px) and (min-width: 561px) {
+  #stage > header {
+    top: max(env(safe-area-inset-top), 8px);
+    grid-template:
+      'score line dev' auto
+      'notices status tactic' auto / minmax(130px, 1fr) minmax(0, 380px) minmax(170px, 1fr);
+    gap: 7px;
+  }
+  #hint,
+  #vu {
+    display: none;
+  }
+  #dev canvas {
+    width: 44px;
+    height: 44px;
+  }
+  footer {
+    bottom: 8px;
+  }
+  #console {
+    bottom: 14px;
+    width: min(260px, 40cqw);
+  }
+  #decibels {
+    padding: 3px 8px 4px;
+  }
+  #tier,
+  #decibels > div {
+    font-size: 19px;
+  }
+  #db {
+    font-size: 25px;
+  }
+  #yell {
+    padding: 8px 0 9px;
+    font-size: 30px;
+  }
+  #yell em {
+    margin-top: 6px;
+  }
+  #yell i {
+    height: 5px;
+  }
+  #event {
+    top: clamp(110px, var(--y), calc(100% - 180px));
+    transform: translate(-50%, 13px);
+  }
+  [data-screen='ride']:not(.browsing) #caption {
+    left: var(--pad);
+    bottom: 64px;
+    max-width: 29cqw;
+    translate: 0;
+    font-size: 15px;
+  }
+}
