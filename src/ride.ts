@@ -2,6 +2,7 @@ import type { Audio } from './audio/engine'
 import { jukebox, type Clip } from './audio/clips'
 import { counterplay, clapback, huddle, parry, tactics, type Action } from './counterplay'
 import { achievements, settle } from './data/achievements'
+import { cupNames } from './data/badges'
 import { bosses, challenges, tally } from './data/challenges'
 import { fmt, routes } from './data/economy'
 import { bonus, events, goldenEvents, hushSeconds, playToy, strikes, warn, type Toy } from './driver'
@@ -11,7 +12,7 @@ import {
 import { marquee, meter } from './leds'
 import { tierColors } from './render/effects'
 import { portrait, devFaces } from './render/faces'
-import { calm, cameras, createBus, type Stage } from './render/scene'
+import { calm, cameras, createBus, type Corner, type Stage } from './render/scene'
 import { beatWindow, echoWindow, grooveChain, onBeat } from './rhythm'
 import { lap, stops } from './route'
 import { save } from './save'
@@ -63,6 +64,7 @@ export function createRide(stage: Stage, s: Ride, audio: Audio, host: Host) {
   let run: Trial | undefined,
     lead = 0,
     glanceIn = 0
+  let corner: Corner = { ready: false, rival: false, seats: [] }
 
   function kick(selector: string, transform: string[], duration: number) {
     if (!calm(s)) el(selector).animate({ transform }, { duration, easing: 'ease-out' })
@@ -95,6 +97,7 @@ export function createRide(stage: Stage, s: Ride, audio: Audio, host: Host) {
       toast('He got the last word. Streak lost.')
       sign.flash('TOO EARLY OR TOO LATE', '#ff7a5c', 1.6)
     }
+    if (run) bus.react('gloat', 0.8)
     run?.note({ type: 'miss' })
   }
   function counter(action: Action) {
@@ -164,12 +167,15 @@ export function createRide(stage: Stage, s: Ride, audio: Audio, host: Host) {
   function ignored() {
     if (run) {
       run.note({ type: 'caught' })
+      bus.react('freeze', 1.1)
       audio.say('driver-warn-1', 4)
       return
     }
     const strike = warn(s)
     audio.play('sfx-pa-click')
     audio.say(strike === 1 ? 'driver-warn-1' : strike === 2 ? 'driver-warn-2' : 'driver-kick', 5, 0.2)
+    bus.react('freeze', 1.3)
+    bus.speech.snitch()
     if (strike < strikes) sign.flash('WARNING ' + strike + ' OF ' + strikes, '#ff9462', 2.4)
     else {
       sign.flash('SILENT RIDE', '#ff5a3c', 3)
@@ -222,6 +228,8 @@ export function createRide(stage: Stage, s: Ride, audio: Audio, host: Host) {
     golden.heat = golden.pose = 0
     glanceIn = rules.glance ?? 0
     lead = 2.6
+    bus.react('cheer', 0)
+    corner = { ready: true, rival: !!rules.tactics, seats: 'boss' in kind ? bosses[kind.boss].seconds : [] }
     echo.reset()
     groove.reset()
     cancel()
@@ -260,6 +268,8 @@ export function createRide(stage: Stage, s: Ride, audio: Audio, host: Host) {
     const { kind, rules, reason } = done
     const boss = 'boss' in kind
     const color = boss ? routes[kind.boss].color : undefined
+    bus.react(done.state === 'lost' ? 'gloat' : 'cheer', 2.2)
+    bus.speech.result(done.state !== 'lost')
     if (done.state === 'lost') {
       leave()
       audio.say('friend-laugh-1', 3)
@@ -295,7 +305,7 @@ export function createRide(stage: Stage, s: Ride, audio: Audio, host: Host) {
       })
     } else {
       const { relic, perk } = challenges[kind.challenge]
-      modal({ title: 'Challenge cleared', value: relic, body: earned + (paid.first ? 'Relic yours for good: ' + perk + '.' : 'Relic already on the shelf.'), confirm: 'Keep riding' })
+      modal({ title: 'Challenge cleared • ' + cupNames[stars], value: relic, body: earned + (paid.first ? 'Relic yours for good: ' + perk + '.' : 'Relic already on the shelf.'), confirm: 'Keep riding' })
     }
     hud()
   }
@@ -620,6 +630,8 @@ export function createRide(stage: Stage, s: Ride, audio: Audio, host: Host) {
         echo: rhythm.active ? rhythm.progress : -1,
         next: rhythm.next,
         tier: level,
+        run: run && corner,
+        hold: host.busy(),
       })
       if (thunder) audio.play('sfx-thunder', { gain: 0.7, delay: 0.25 })
       audio.ambience(routes[s.route].weather, mode === 'title' ? 0.4 : bus.trip.speed)
@@ -631,6 +643,7 @@ export function createRide(stage: Stage, s: Ride, audio: Audio, host: Host) {
   function step(dt: number) {
     if (run && lead > 0) {
       if (!s.silent) lead -= dt
+      corner.ready = lead > 0
       return
     }
     if (run) {
@@ -670,7 +683,9 @@ export function createRide(stage: Stage, s: Ride, audio: Audio, host: Host) {
         quiet()
         hud()
       } else if (active !== golden.active && golden.active !== -1) audio.play('sfx-ui-unlock', { gain: 0.6 })
+      else if (heat < 2 && golden.heat >= 2) bus.speech.lookout(false)
       else if (heat < 3 && golden.heat >= 3) {
+        bus.speech.lookout(true)
         audio.play('sfx-pa-click')
         sign.flash('DRIVER ON PA...', '#ff9462', 1.5)
       }

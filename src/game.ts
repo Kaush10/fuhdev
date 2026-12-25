@@ -1,5 +1,6 @@
 import { bullhorn, cone, drink, kids, levelCost, maxLevel, props, roles, sub } from './data/crew'
 import { boosts, gear, pass, routes, tuning } from './data/economy'
+import { hasLap } from './data/mastery'
 import { tree } from './data/tree'
 
 export const moods = [
@@ -30,7 +31,7 @@ export const crown = 6
 
 export function fresh() {
   return {
-    version: 7,
+    version: 8,
     // This ride. A transfer clears it.
     aura: 0,
     earned: 0,
@@ -56,6 +57,8 @@ export function fresh() {
     mastery: 0,
     stars: routes.map(() => 0),
     relics: Array.from({ length: relicCount }, () => false),
+    // Best finish on each challenge: bronze, silver, gold.
+    cups: Array.from({ length: crown }, () => 0),
     // Persistent progress.
     cred: 0,
     clout: 0,
@@ -88,10 +91,16 @@ export function fresh() {
     fights: 0,
     wins: 0,
     bestCombo: 0,
+    bestDamage: 0,
+    bestRank: 0,
+    clean: 0,
     guards: 0,
     supers: 0,
     endless: 0,
     hardWins: 0,
+    bossWins: 0,
+    // The badge worn in the arena.
+    badge: 0,
     // Preferences.
     intro: false,
     levels: [80, 80, 80, 65, 60],
@@ -332,8 +341,8 @@ function newRide(s: Ride) {
   s.beaten = false
   s.pull = s.bass = s.glance = s.silent = s.warnings = 0
   s.tuned.fill(0)
-  s.boosts.fill(false)
-  s.owned.fill(0).fill(3 * s.pass[7], 0, 4)
+  s.boosts.fill(false).fill(hasLap(s, 1), 0, 2)
+  s.owned.fill(0).fill(3 * s.pass[7] + (hasLap(s, 3) ? 4 : 0), 0, 4)
   s.earned = s.aura = s.damage = s.surge = s.storm = s.frenzy = s.crash = 0
 }
 export function transfer(s: Ride) {
@@ -344,9 +353,9 @@ export function transfer(s: Ride) {
 }
 export function newGamePlus(s: Ride) {
   if (!finaleOpen(s) || !s.relics[crown]) return false
+  s.mastery++
   newRide(s)
   s.route = 0
-  s.mastery++
   return true
 }
 

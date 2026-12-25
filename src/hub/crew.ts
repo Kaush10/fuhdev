@@ -69,6 +69,7 @@ export function crew(s: Ride, host: Host, redraw: () => void): Tab {
   }
   return {
     html: () => `<div class="tools">${segment('view', ['Front seats', 'Dev & friends'], view, 'Which row')}</div>${view ? back() : front()}`,
+    offer: () => s.crew.some((level) => level < maxLevel && s.cred >= levelCost(level)),
     act: {
       view: (arg) => pick(() => (view = Number(arg))),
       kid: (arg) => pick(() => (kid = Number(arg))),

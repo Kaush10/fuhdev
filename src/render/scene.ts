@@ -100,7 +100,13 @@ export type Frame = {
   next: number
   tier: number
   pulse: number
+  // The timed run in progress: the countdown before it, whether Dev is in it, and who has his back.
+  run?: Corner
+  // A slip is up. Whatever the crew is feeling can wait for you to read it.
+  hold: boolean
 }
+export type Corner = { ready: boolean; rival: boolean; seats: number[] }
+export type Feeling = 'cheer' | 'gloat' | 'freeze'
 export type Bus = ReturnType<typeof createBus>
 
 export function createBus(stage: Stage, s: Ride, duel: Pick<Duel, 'active'>) {
@@ -122,7 +128,10 @@ export function createBus(stage: Stage, s: Ride, duel: Pick<Duel, 'active'>) {
   const bubbles = comic(stage.layer, cast.heads, speech)
   const moment: Moment = { t: 0, dt: 0, level: 0, tier: 0, hit: 0, pulse: 0, inhale: 0, mega: 0, shock: fx.shock }
   const shot: Shot = { outside: false, rear: false, ahead: false, portrait: false }
-  const acting: Acting = { point: 0, laugh: 0, stunned: 0, lean: 0 }
+  const acting: Acting = { point: 0, laugh: 0, stunned: 0, lean: 0, heat: 0, spar: 0, rival: 0, seats: [], cheer: 0, gloat: 0, freeze: 0 }
+  let feeling: Feeling = 'cheer',
+    felt = 0,
+    stare = 0
   let t = 0,
     lastAspect = 0,
     previous = -9,
@@ -173,6 +182,11 @@ export function createBus(stage: Stage, s: Ride, duel: Pick<Duel, 'active'>) {
       fx.yell(result.mega, !!(result.jackpot && s.encore))
       return speech.call(result)
     },
+    // How everyone takes a win, a loss or a warning.
+    react(how: Feeling, seconds: number) {
+      feeling = how
+      felt = seconds
+    },
     // A silent wave down the aisle, for the title and the cold open.
     ripple: (mega = false) => fx.yell(mega, false),
     pick(x: number, y: number, tap = false) {
@@ -186,7 +200,7 @@ export function createBus(stage: Stage, s: Ride, duel: Pick<Duel, 'active'>) {
       stage.photo(done)
     },
     reward: fx.reward,
-    frame({ dt, cam, mode, at, cover, inhale, golden, echo, next, tier, pulse }: Frame) {
+    frame({ dt, cam, mode, at, cover, inhale, golden, echo, next, tier, pulse, run, hold }: Frame) {
       const event = golden.active
       const slow = s.crash > 1.18 ? 0.3 : 1
       const title = mode === 'title'
@@ -199,6 +213,17 @@ export function createBus(stage: Stage, s: Ride, duel: Pick<Duel, 'active'>) {
       const mega = fx.overcharge
       Object.assign(moment, { t, dt, level, tier, hit, pulse, inhale, mega })
       acting.point = acting.laugh = acting.stunned = acting.lean = 0
+      if (!hold) felt = Math.max(0, felt - dt)
+      stare = T.MathUtils.clamp(stare + (run?.ready ? dt : -dt) * 4, 0, 1)
+      const riding = mode === 'ride'
+      acting.heat = !riding || run ? 0 : event === 2 ? 4 : golden.heat
+      acting.spar = Number(riding && !!run)
+      acting.rival = Number(riding && !!run?.rival)
+      acting.seats = run?.seats ?? []
+      acting.cheer = acting.freeze = 0
+      // Kicked off the mic for the ride, the front row sits in it. Dev does not hide how he feels.
+      acting.gloat = Number(riding && s.silent > 0)
+      if (felt > 0) acting[feeling] = 1
       const close = title || (mode === 'ride' && cam === 1),
         cut = mode === 'ride' && cam === 2,
         ahead = mode === 'ride' && cam === 4
@@ -227,6 +252,7 @@ export function createBus(stage: Stage, s: Ride, duel: Pick<Duel, 'active'>) {
       const lift = cam === 0 ? 0 : portrait ? (cam === 3 ? -0.18 : -0.14) : -0.1
       offset.set(title && !portrait ? -0.434 : 0, title ? (portrait ? 0.32 - aspect * 0.96 : 0.035) : mode === 'intro' ? 0 : lift)
       const lastFov = camera.fov
+      if (riding) acting.lean = smooth(stare, 0, 1)
       if (mode === 'intro') {
         shot.ahead = coldOpen(at, portrait) > 0
       } else if (close) {
@@ -281,7 +307,7 @@ export function createBus(stage: Stage, s: Ride, duel: Pick<Duel, 'active'>) {
       cast.animate(moment, s, shot.rear, casual, shot.outside, acting)
       const tension = reduced ? 0 : inhale ** 2
       const shout = mode === 'intro' && !reduced ? smooth(at, 0.7, 0.8) * (1 - smooth(at, 1.5, 2.1)) : 0
-      const zoom = 1 + strength * hit * (cut ? 0.034 : 0.115) + (s.crash && !cut ? 0.02 : 0) + tension * 0.086
+      const zoom = 1 + strength * hit * (cut ? 0.034 : 0.115) + (s.crash && !cut ? 0.02 : 0) + tension * 0.086 + (reduced || cut ? 0 : 0.07 * smooth(stare, 0, 1))
       if (camera.zoom !== zoom || lastFov !== camera.fov || camera.aspect !== lastAspect) {
         camera.zoom = zoom
         lastAspect = camera.aspect

@@ -56,6 +56,7 @@ export function shop(s: Ride, host: Host, redraw: () => void): Tab {
         button.disabled = !count || price > s.aura
       })
     },
+    offer: () => gear.some((g, i) => !s.owned[i] && s.aura >= g.cost),
     act: {
       size(arg) {
         size = Number(arg)

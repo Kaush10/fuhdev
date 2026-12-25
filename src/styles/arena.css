@@ -73,6 +73,11 @@
   font-size: 19px;
   letter-spacing: 3px;
 }
+[data-mode='endless'] .pips {
+  padding-inline: 5px;
+  font-size: 1em !important;
+  letter-spacing: 0;
+}
 .life,
 .guard,
 .corner .aura {
@@ -153,8 +158,35 @@
 }
 .combo b {
   display: block;
+  margin-bottom: 5px;
   font-size: 104px;
   line-height: 0.68;
+}
+.combo span,
+.combo em {
+  display: block;
+}
+.combo em {
+  color: #fff9de;
+}
+/* Style ranks climb from cold to molten. */
+.combo strong {
+  display: block;
+  margin-top: 5px;
+  color: var(--tone, #cfd8ff);
+  font-size: 1.6em;
+}
+.combo[data-rank='2'] {
+  --tone: #6ffbff;
+}
+.combo[data-rank='3'] {
+  --tone: #ffb52b;
+}
+.combo[data-rank='4'] {
+  --tone: #ff7a5a;
+}
+.combo[data-rank='5'] {
+  --tone: #ff9af2;
 }
 .combo.foe {
   left: auto;
@@ -177,13 +209,82 @@
   white-space: nowrap;
   transform: translate(-50%, -50%);
 }
+#banner b {
+  display: block;
+}
+#banner small {
+  display: block;
+  margin-top: 0.16em;
+  color: #fff9de;
+  font-size: 0.4em;
+  line-height: 0.9;
+}
 #banner[data-tone='hot'] {
   color: var(--stop);
 }
-/* Low, so the wind-up keeps its face. */
-#stage #banner[data-tone='aura'] {
-  top: 62%;
+/* The name of the super, on its own solid band: clear of the bars above and the buttons below,
+   and low enough that the wind-up keeps its face. */
+#cut {
+  position: absolute;
+  top: 58%;
+  left: 0;
+  right: 0;
+  padding: 10px var(--pad) 15px;
+  background: #150b2c;
+  border-block: 6px solid #ff5ae6;
   color: #ff9af2;
+  font: 400 clamp(34px, 7.4cqw, 118px) / 0.78 var(--led);
+  text-align: center;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+#cut span {
+  display: block;
+  margin-top: 0.12em;
+  color: #fff9de;
+  font-size: 0.5em;
+}
+#cut.foe {
+  background: #2a0a10;
+  border-color: var(--alarm);
+  color: #ff8a6a;
+}
+/* The lab bench: what just landed, and what it was worth. */
+#readout {
+  position: absolute;
+  top: 27%;
+  right: var(--pad);
+  display: none;
+  grid-template-columns: 1fr 1fr;
+  gap: 11px;
+  width: 232px;
+  padding: 10px 12px 14px;
+  background: var(--glass);
+  box-shadow:
+    inset 0 2px #4a2c22,
+    0 0 0 4px var(--case);
+  pointer-events: auto;
+}
+[data-mode='lab'] #readout {
+  display: grid;
+}
+#readout dl {
+  grid-column: 1 / -1;
+}
+#readout dl div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+#readout dt {
+  color: #c9a78f;
+  font-size: 16px;
+}
+#readout dd {
+  color: var(--lamp);
+  font: 400 25px/1.05 var(--led);
+  white-space: nowrap;
 }
 #warning {
   position: absolute;
@@ -367,6 +468,18 @@
   display: block;
   font: 400 32px/1 var(--led);
 }
+#result .news {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 12px;
+}
+#result .news b {
+  padding: 2px 9px 4px;
+  background: var(--enamel);
+  color: #fff9de;
+  font: 400 23px/1 var(--led);
+}
 #result dl {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -392,7 +505,7 @@
   color: #fff;
 }
 /* The verdict clears the cabinet. */
-#arena:has(#result:not([hidden])) :is(#pad, #strikes-pad, #pause, .combo, #banner) {
+#arena:has(#result:not([hidden])) :is(#pad, #strikes-pad, #pause, .combo, #banner, #cut) {
   display: none;
 }
 
@@ -440,9 +553,11 @@
     top: 59%;
     font-size: min(11cqw, 72px);
   }
-  #stage #banner[data-tone='aura'] {
-    top: 56%;
-    font-size: min(16cqw, 88px);
+  #cut {
+    top: 58%;
+    padding-block: 7px 11px;
+    border-width: 5px;
+    font-size: min(15cqw, 88px);
   }
   #strikes-pad {
     grid-template-columns: repeat(3, 62px);
@@ -465,6 +580,69 @@
     bottom: calc(max(env(safe-area-inset-bottom), var(--pad)) + 160px);
     max-width: calc(100% - 2 * var(--pad));
   }
+  /* The band says the announcer's line, so nothing needs to say it again underneath. */
+  body:has(#cut:not([hidden])) #caption {
+    display: none;
+  }
+  /* The banner already introduced him. */
+  .foe .name i,
+  [data-mode='endless'] .name i {
+    display: none;
+  }
+  /* On a phone the bench is one thin strip under the bars, with its keys either side of Pause.
+     Any taller and it covers their heads. */
+  #readout {
+    top: calc(max(env(safe-area-inset-top), var(--pad)) + 78px);
+    left: var(--pad);
+    grid-template-columns: 1fr 44px 1fr;
+    width: auto;
+    gap: 9px 10px;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    pointer-events: none;
+  }
+  #readout button {
+    height: 38px;
+    pointer-events: auto;
+  }
+  #readout [data-lab='reset'] {
+    grid-column: 3;
+  }
+  [data-mode='lab'] #pause {
+    top: calc(max(env(safe-area-inset-top), var(--pad)) + 78px);
+    height: 38px;
+  }
+  #readout dl {
+    order: 1;
+    display: grid;
+    grid-template-columns: 1.4fr 0.9fr 0.9fr 1.5fr;
+    gap: 0 8px;
+    padding: 3px 9px 5px;
+    background: var(--glass);
+    box-shadow: 0 0 0 4px var(--case);
+  }
+  #readout dl div {
+    display: block;
+  }
+  #readout dl div:last-child {
+    display: none;
+  }
+  #readout dt {
+    font-size: 14px;
+  }
+  #readout dd {
+    font-size: 19px;
+  }
+  [data-mode='lab'] .combo {
+    display: none;
+  }
+  #arena:has(#cut:not([hidden])) #readout dl {
+    visibility: hidden;
+  }
+  [data-mode='lab'] #warning {
+    top: calc(max(env(safe-area-inset-top), var(--pad)) + 184px);
+  }
   #result {
     top: auto;
     bottom: calc(var(--pad) + 6px);
@@ -475,11 +653,18 @@
   #result h2 {
     font-size: 44px;
   }
+  /* GENERATIONAL is a long word. */
+  #result dl {
+    grid-template-columns: 0.86fr 1fr;
+    column-gap: 18px;
+  }
 }
 @container (max-width: 375px) {
-  #banner,
-  #stage #banner[data-tone='aura'] {
+  #banner {
     top: 56%;
+  }
+  .combo b {
+    font-size: 58px;
   }
   [data-screen='fight'] #caption {
     bottom: calc(max(env(safe-area-inset-bottom), var(--pad)) + 145px);
@@ -519,16 +704,33 @@
   }
   #result dd {
     font-size: 21px;
+    letter-spacing: -0.02em;
   }
   #result .choices {
-    gap: 12px;
-    margin-top: 16px;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 14px;
+    margin-top: 18px;
   }
   #result .choices button {
-    padding-inline: 12px;
+    padding-inline: 9px;
+  }
+  #result .cap {
+    font-size: 24px;
   }
 }
 @container (max-height: 560px) and (min-width: 561px) {
+  .combo {
+    top: 24%;
+    font-size: 20px;
+  }
+  .combo b {
+    font-size: 64px;
+  }
+  #cut {
+    top: 50%;
+    font-size: 48px;
+  }
   #pad {
     width: 132px;
     height: 132px;

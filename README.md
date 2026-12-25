@@ -1,4 +1,4 @@
-# Fuh You Dev Tycoon 2.1
+# Fuh You Dev Tycoon 2.2
 
 [Hop on the bus](https://kaushrajesh.com/fuhdev/)
 
@@ -28,16 +28,16 @@ Dev defends himself. Beat the defense before it wears off.
 | Window glare | Cord or JBL |
 | Dev claps back | Wait for green, then yell. Miss and your streaks are gone |
 
-The driver has a limit too. Ignore three warnings and it is a **Silent Ride**: passive Aura stops for 12 seconds, and nothing you banked is touched. When **ACT CASUAL!** shows up, hush for a stealth payout and Street Cred.
+The driver has a limit too. Watch the front row: they start checking the mirror before she reaches for the mic. Ignore three warnings and it is a **Silent Ride**: passive Aura stops for 12 seconds, and nothing you banked is touched. When **ACT CASUAL!** shows up, hush for a stealth payout and Street Cred.
 
 ## The Hub
 
 1. **Shop**: 16 items from 10 Aura to 1e24. Each one puts a prop on the bus.
 2. **Crew**: train Jay, Cam, Mo and Z, give them roles and hand out six props. Every prop changes the bus and the fight. Dossiers on Dev and his six friends live here.
 3. **Lab**: a 24-node skill tree in three branches, plus 73 upgrades.
-4. **Map**: ten lines in three acts, with weather, mastery stars and the MTD Pass.
-5. **Runs**: six challenge runs with their own rules and a relic each, ten boss showdowns, and the arena.
-6. **Sound**: a soundboard with every clip, a jukebox, trophies, stop stamps and where your Aura came from.
+4. **Map**: ten lines in three acts, with weather, stars, the MTD Pass and the Mastery card.
+5. **Runs**: six challenge runs with their own rules and a relic each, ten boss showdowns, the arena and its badges. A clean run or a fast one turns the bronze cup silver. Both make it gold.
+6. **Sound**: a soundboard with every clip, a jukebox, challenge cups, boss trophies, stop stamps and where your Aura came from.
 7. **Setup**: a five-channel mixer, 320p/480p/720p, dither, screen shake, reduced motion, three save slots, export and import, and Replay Intro.
 
 **Aura** lasts one line. **Street Cred** comes from honors, bosses and challenges, and buys crew levels and skills. **Transit Clout** prints on every transfer and buys pass perks. To transfer you need the fare and a win over that line's boss.
@@ -53,11 +53,22 @@ Clear the 999 Aura Express and the doors open on Green Street. Best of three, 99
 | Sonic Yell, Crew Tag | **L**, **U** | B, RB |
 | MAX AURA SUPER | **Space** with three bars | RT |
 
-Guard at the last moment for a Perfect Guard. Guard and move to roll. Watch for the red warning before a clapback, slam or rush. On the pad, up jumps and down guards. Phones get a thumb pad and arcade buttons. Winning earns the Golden Fry Crown and opens Versus, Hard Mode, Endless Survival and New Game+.
+Guard at the last moment for a Perfect Guard. Guard and move to roll. Watch for the red warning before a clapback, slam or rush. On the pad, up jumps and down guards. Phones get a thumb pad and arcade buttons. Winning earns the Golden Fry Crown and opens the rest of the arena.
+
+| Mode | What it is |
+| --- | --- |
+| Sparring | Open from the start. Nothing on the line |
+| Practice Lab | No clock and no knockouts. Reads out every hit, string, total and style. **T** makes Dev stand, guard or fight back, **R** resets |
+| Rematch | Best of three on **Normal**, **Hard** or **Crashed-Out Boss**. Beat Hard once to open Boss |
+| Endless Survival | One health bar against all seven, each with their own style. Your best streak is saved |
+
+Mix your moves to climb the style ranks. Twelve badges come out of the lot, and the one you wear goes over your health bar.
+
+Finish the map and you can start **New Game+**: double Aura, tougher bosses and a punch on the Mastery card. Six punches each unlock something for good.
 
 ## Saves
 
-The ride saves in this browser and earns up to eight hours while you are away. Saves from v1 through v7 and 2.0 carry over. To change devices, export in **Setup** and paste the text into Import on the other one.
+The ride saves in this browser and earns up to eight hours while you are away. Saves from v1 through v7, 2.0 and 2.1 carry over. To change devices, export in **Setup** and paste the text into Import on the other one.
 
 ## Develop
 
@@ -73,8 +84,8 @@ Use Node 24. Run `npm ci`, then `npm run dev`. The browser needs WebGL 2.
 
 ## Verify
 
-Run `npm run typecheck`, `npm test` and `npm run build`. For the browser pass, run `npx playwright install chromium webkit` once, then `npm run qa`. It plays the production build in both engines at 1440 × 900, 390 × 844 and 320 × 568 on a 2× display: cold open, hub, bosses, challenges, transfer, fights, finale and saves. Any console error or warning, failed request, WebGL error or overlapping control fails it. `npm run qa -- webkit finale` runs one part.
+Run `npm run typecheck`, `npm test` and `npm run build`. For the browser pass, run `npx playwright install chromium webkit` once, then `npm run qa`. It plays the production build in both engines at 1440 × 900, 390 × 844 and 320 × 568 on a 2× display: cold open, hub, bosses, challenges, transfer, fights, the Lab, finale and saves. Any console error or warning, failed request, WebGL error or overlapping control fails it. `npm run qa -- webkit finale` runs one part.
 
-Frame pacing runs last with nothing else on the display. Each of nine views records 360 frames. The median of all 121 overlapping 240-frame spans must be at least 60 FPS, and no frame may take 25 ms. The 95th percentile must stay within 16.8 ms in Chromium and 20 ms in WebKit. Close other heavy apps first. Captures and timings go to `/tmp/fuhdev-v2-qa/`.
+Frame pacing runs last with nothing else on the display. Each of ten views records 360 frames at all three sizes. The median of all 121 overlapping 240-frame spans must be at least 60 FPS, and no frame may take longer than 22 ms. The 95th percentile must stay within 16.8 ms in Chromium and 20 ms in WebKit. Close other heavy apps first. Captures and timings go to `/tmp/fuhdev-v2-qa/`.
 
 Pushing to `main` publishes to GitHub Pages.

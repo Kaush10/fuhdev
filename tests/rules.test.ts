@@ -137,6 +137,17 @@ describe('trials', () => {
       expect(collect(s, run)).toMatchObject({ first: false, cred: 4 })
     }
   })
+  it('keeps the best cup from each challenge', () => {
+    const s = fresh()
+    const run = trial(s, { challenge: 1 })
+    const finish = (time: number, strikes: number) => collect(s, Object.assign(run, { time, strikes })).stars
+    expect(finish(4, 2)).toBe(1)
+    expect(finish(20, 0)).toBe(3)
+    expect(finish(20, 1)).toBe(2)
+    expect(s.cups).toEqual([0, 3, 0, 0, 0, 0])
+    // Eighteen for the first win and four for each rerun, whatever the cup.
+    expect(s.cred).toBe(26)
+  })
   it('loses every challenge to the clock or three strikes', () => {
     challenges.forEach((rules, i) => {
       const slow = trial(fresh(), { challenge: i })

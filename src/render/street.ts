@@ -1,7 +1,8 @@
 import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { altgeld, foellinger, neon, terminal, urbana } from './campus'
 import { routes } from '../data/economy'
-import { box, cabin, canvas, group, panel, texture } from './blocks'
+import { box, cabin, canvas, group, leaf, leaves, panel, texture } from './blocks'
 import { coach, sign } from './coach'
 import { paintSky, skies, skyCanvas } from './sky'
 import { spacing, stations, stops, type Trip } from '../route'
@@ -25,8 +26,7 @@ function facade(g: T.Group, z: number, w: number, h: number, color: number) {
 
 function tree(g: T.Group, z: number) {
   box(g, 0x593f3c, -5.4, 0.63, z, 0.25, 3.4, 0.25)
-  for (let j = 0; j < 3; j++)
-    box(g, [0x217363, 0x66a94d, 0xabc441][j], -5.4, 1.9 + j * 0.82, z, 2.5 - j * 0.46, 1.24, 2.75 - j * 0.47)
+  for (let j = 0; j < 3; j++) leaf(g, j, -5.4, 1.9 + j * 0.82, z, 2.5 - j * 0.46, 1.24, 2.75 - j * 0.47)
 }
 
 function landmark(scene: T.Scene, name: string, i: number) {
@@ -105,9 +105,10 @@ function landmark(scene: T.Scene, name: string, i: number) {
       g,
       name,
       i === 2 ? -6.22 : -7.31,
-      i === 2 ? 4.17 : i === 1 ? 4.55 : h - 1.32,
-      i === 1 ? 2.07 : 0,
-      8.3,
+      // High enough to read over the bus in the cutaway.
+      i === 2 ? 5.6 : i === 1 ? 5.62 : h - 1.32,
+      i === 1 ? 0.72 : 0,
+      i === 1 ? 7 : 8.3,
       i === 3 ? '#04705b' : '#132c5b',
     )
   return shelter(district, name, i)
@@ -122,6 +123,7 @@ function shelter(district: T.Group, name: string, i: number) {
   box(district, navy, -3.51, 0.99, 2.19, 0.11, 3.98, 0.11)
   sign(district, 'MTD • STOP', -3.4, 2.92, 2.19, 2.75, '#0755ab')
   sign(district, name, -3.41, 2.46, 2.19, 2.75, '#112453')
+  for (let k = 0; k < 8; k++) box(district, 0xe9e4d4, 2.9 + k * 1.3, -1.37, 5, 0.72, 0.03, 3.4)
   tree(district, i === 1 ? 15.43 : i === 0 || i === 7 ? -6.02 : 9.89)
   tree(district, -12.28)
   return district
@@ -207,35 +209,93 @@ export function street(scene: T.Scene) {
   marker.material.map!.repeat.y = 1 / stops.length
   const inbound = coach(scene)
   inbound.position.x = -4.88
-  const traffic = group(scene)
-  for (const side of [-1, 1])
+  const traffic = [-1, 1].map((side) => {
+    const g = group(scene)
     for (let j = -2; j <= 2; j++) {
-      box(traffic, j % 2 ? 0xec392e : 0x349ada, side * 4, -0.34, j * 8, 1.7, 0.88, 4)
-      box(traffic, 0x234673, side * 4, 0.342, j * 8, 1.46, 0.71, 2.27)
+      const z = j * 8
+      box(g, j % 2 ? 0xec392e : 0x349ada, side * 4, -0.34, z, 1.7, 0.88, 4)
+      box(g, 0x234673, side * 4, 0.342, z, 1.46, 0.71, 2.27)
+      for (const end of [-1, 1]) {
+        box(g, 0xff2a2a, side * 4 + end * 0.6, -0.2, z - 2.02, 0.42, 0.26, 0.06, true)
+        box(g, 0xfff6c8, side * 4 + end * 0.6, -0.26, z + 2.02, 0.4, 0.24, 0.06, true)
+      }
+      // Tail lights smear down the pavement behind each car.
+      for (let k = 0; k < 4; k++) box(g, [0xd8262e, 0xa61f3a, 0x741c3c, 0x4a1a38][k], side * 4, -0.95, z - 2.5 - k * 0.62, 1.5 - k * 0.26, 0.02, 0.4, true)
     }
+    return g
+  })
+  // The near lane only shows from outside, where the curb is cut away.
+  const lanes = group(scene)
+  for (let j = -9; j <= 9; j++) box(lanes, 0xf2d264, 7.4, -1.37, j * 4, 0.16, 0.03, 1.9)
+  // Wet pavement holds the bus upside down: skirt, stripe, windows, roof.
+  const mirrored = group(scene)
+  for (let row = 0; row < 9; row++)
+    for (let j = 0; j < 9; j++) {
+      const color = [0x0d1c44, 0xb84a24, 0x12326e, 0x184a96, 0xb98a3e, 0xd9a94c, 0x3c6f96, 0x57809c, 0x33507c][row]
+      const gap = 0.3 + ((j * 5 + row * 3) % 4) * 0.24
+      box(mirrored, color, 2.95 + row * 0.42, -1.366, j * 1.42 - 5.7 + ((row * 7) % 5) * 0.09, 0.3 - row * 0.012, 0.02, 1.42 - gap, true)
+    }
+  // Drops burst wherever they land. The tile jumps, so no two frames of rain match.
+  const burst = canvas(96, 96)
+  for (let j = 0; j < 30; j++) {
+    const x = (j * 37) % 92, y = (j * 59) % 92
+    burst.fillStyle = j % 3 ? '#a9cdf5b0' : '#e6f4ff'
+    for (const [a, b] of j % 2 ? [[0, 0], [2, 0], [1, 1]] : [[1, 1]]) burst.fillRect(x + a, y + b, 1, 1)
+  }
+  const drops = texture(burst)
+  drops.wrapS = drops.wrapT = T.RepeatWrapping
+  drops.repeat.set(3, 12)
+  const splash = new T.Mesh(
+    mergeGeometries([[8.4, -1.35, 11.4], [-6.5, -0.95, 7.2]].map(([x, y, w]) => new T.PlaneGeometry(w, 48).rotateX(-Math.PI / 2).translate(x, y, 0))),
+    new T.MeshBasicMaterial({ map: drops, transparent: true, depthWrite: false }),
+  )
+  scene.add(splash)
+  const bolt = group(scene)
+  for (let k = 0, z = 0; k < 9; k++) {
+    const next = z + [0.9, -1.3, 0.7, 1.1, -1.6, 0.8, -0.9, 1.2, -0.6][k]
+    box(bolt, k % 3 ? 0xfdf6ff : 0xc9b8ff, -19, 13 - k * 1.15, (z + next) / 2, 0.2, 1.3, 0.34 - k * 0.02, true, 0, Math.atan2(z - next, 1.15))
+    if (k === 3 || k === 5) box(bolt, 0xb6a2ff, -19, 12.4 - k * 1.15, next + (k - 4) * 0.8, 0.16, 0.16, 1.7, true, 0, (k - 4) * 0.6)
+    z = next
+  }
+  // Past the last map there is no road, just three rails of light and somebody else's planets.
+  const orbit = group(scene)
+  for (let k = 0; k < 4; k++) box(orbit, [0x57f7ff, 0xff6ad5, 0xffd35a, 0x8c6bff][k], 3.3 + k * 1.7, -1.36, 0, 0.18, 0.03, 80, true)
+  for (const x of [-3.1, -9.9]) box(orbit, x > -5 ? 0xff6ad5 : 0x57f7ff, x, -0.95, 0, 0.12, 0.04, 80, true)
+  const planets = group(scene)
+  for (const [y, z, r, light, dark] of [[9.6, 8.5, 1.7, 0xff9ad8, 0xa8449e], [11.5, -11, 1, 0x8ff5ff, 0x3a86c4], [8.2, -23, 2.3, 0xffd07a, 0xc0623e]]) {
+    for (let k = -2; k <= 2; k++) box(planets, k > 0 ? light : dark, -18, y + (k * r) / 2.6, z, r, r / 2.6, 2 * r * Math.sqrt(1 - (k / 3) ** 2), true)
+    box(planets, 0xfff1c9, -17.4, y, z, 0.2, 0.16, r * 3.7, true, 0, 0.3)
+  }
   const gold = group(scene)
   for (let j = 0; j < 55; j++) {
     const x = Math.sin(j * 4.56) * 6.4
     box(gold, 0xffec78, x, Math.cos(j * 4.41) * 2.3 + 2, -7.2 - (j % 7), 0.123, 0.175, 0.112, true, j * 0.786)
   }
-  const snow = group(scene)
+  const snow = group(scene),
+    bank = group(snow)
   for (const side of [-1, 1]) {
-    box(snow, 0xf2f8ff, side * 6.55, -0.92, 0, 7.5, 0.14, 80)
-    box(snow, 0xdbe8f7, side * 3.3, -1.2, 0, 1.3, 0.36, 80)
+    const g = side > 0 ? bank : snow
+    box(g, 0xf2f8ff, side * 6.55, -0.92, 0, 7.5, 0.14, 80)
+    box(g, 0xdbe8f7, side * 3.3, -1.2, 0, 1.3, 0.36, 80)
   }
-  box(snow, 0xc3d1e6, 0, -1.37, 0, 5.6, 0.04, 80)
+  // Slush, with two wheel tracks worn into it.
+  box(snow, 0x9fb1cf, 4, -1.38, 0, 20, 0.04, 80)
+  for (const x of [-1.5, 1.5, 6.1, 9.1]) box(snow, 0x7488ad, x, -1.36, 0, 0.7, 0.03, 80)
   let line = -1,
     lightning = 0,
-    storm = 6
+    storm = 6,
+    haze = 0
   function apply(route: number) {
     line = route
     const r = routes[route],
       sky_ = skies[route]
     fog.color.set(r.sky)
-    fog.density = r.weather === 'snow' ? 0.045 : r.weather === 'storm' ? 0.034 : 0.027
     sun.color.set(r.light)
-    sun.intensity = 1.56 - r.night * 0.67
+    sun.intensity = 1.7 - r.night * 0.72
+    sun.position.fromArray(sky_.from)
     hemi.color.set(sky_.hemi)
+    hemi.groundColor.set(sky_.ground)
+    leaves.color.set(sky_.leaf)
     pool.color.set(sky_.pool)
     paintSky(sky, sky_)
     cabin.shade.value.fromArray(sky_.shade)
@@ -244,6 +304,7 @@ export function street(scene: T.Scene) {
     gold.visible = r.weather === 'gold'
     reflections.visible = r.weather === 'rain' || r.weather === 'storm'
     snow.visible = r.weather === 'snow'
+    orbit.visible = planets.visible = r.weather === 'stars'
   }
   return {
     // The arena grades the same materials, so the bus repaints itself when it gets them back.
@@ -259,14 +320,28 @@ export function street(scene: T.Scene) {
           storm = 7 + ((t * 7.3) % 6)
           lightning = 1
           thunder = true
+          bolt.position.z = ((t * 37) % 26) - 14
         }
       }
       lightning = Math.max(0, lightning - dt * 1.7)
       const strike = lightning > 0.86 || (lightning > 0.5 && lightning < 0.7) ? lightning : 0
-      curb.visible = !cut
+      curb.visible = bank.visible = !cut
       const d = trip.distance
+      // From across the street the air has to stay thin enough to read the landmarks.
+      const thick = skies[route].haze * (cut ? 0.42 : 1)
+      haze += (thick - haze) * (haze ? Math.min(1, dt * 7) : 1)
+      fog.density = haze
+      bolt.visible = strike > 0
+      splash.visible = reflections.visible
+      if (splash.visible) drops.offset.set((Math.floor(t * 11) * 0.37) % 1, ((Math.floor(t * 11) * 0.61) % 1) + (d % 4) / 4)
+      mirrored.visible = cut && reflections.visible
+      mirrored.scale.x = 1 + 0.02 * Math.sin(t * 5)
+      mirrored.position.z = 0.05 * Math.sin(t * 7)
+      lanes.visible = cut && !orbit.visible && !snow.visible
+      if (lanes.visible) lanes.position.z = 2 - (d % 4)
+      if (planets.visible) planets.position.z = 12 - ((d * 0.12) % 26)
       gold.position.y = Math.sin(t * 2) * 0.71
-      hemi.intensity = 2.08 - night * 0.28 + (level >= 3 ? hit * Math.sin(t * 42) * 0.57 : 0) + strike * 2.6
+      hemi.intensity = 2.12 - night * 0.32 + (level >= 3 ? hit * Math.sin(t * 42) * 0.57 : 0) + strike * 2.6
       scene.backgroundIntensity = 1 + strike * 1.5
       const pass = trip.inbound
       const approach = spacing - (d % spacing)
@@ -286,13 +361,16 @@ export function street(scene: T.Scene) {
         pool.intensity = 14 + 73 * Math.max(0, 1 - Math.abs(pass + 7.6) / 10)
       } else {
         pool.position.set(-2.63, 2.96, 8 - (d % 16))
-        pool.intensity = night > 0.5 ? 16 : 11
+        // Brake lights ahead flood the cabin whenever traffic bunches up.
+        pool.intensity = route === 5 ? 18 + 26 * (1 - trip.speed) : night > 0.4 ? 26 : 12
       }
-      glow.color.setHex(encore ? 0xffb722 : weather === 'neon' ? 0xff40c6 : weather === 'stars' ? 0xb25cff : 0xffb22a)
-      glow.position.z = encore ? -0.8 : 1.4
+      glow.color.setHex(encore ? 0xffb722 : weather === 'neon' ? 0xff40c6 : weather === 'stars' ? 0xb25cff : night > 0.8 ? 0xffd9a0 : 0xffb22a)
+      glow.position.z = encore ? -0.8 : night > 0.4 ? -0.2 : 1.4
       glow.intensity =
         (level > 2 ? 6 + hit * 13 : 0) +
         (weather === 'gold' ? 10 : weather === 'neon' || weather === 'stars' ? 7 : 0) +
+        // After dark the cabin lights do the work, most of all from across the street.
+        night * (cut ? 17 : 12) +
         (encore ? 22 + 26 * pulse : 0)
       if (encore) hemi.intensity += pulse * 0.52
       const length = spacing * stops.length
@@ -309,8 +387,10 @@ export function street(scene: T.Scene) {
         if (g.visible) g.position.z = z
       }
       if (reflections.visible) reflections.position.z = 3 - (d % 6)
-      traffic.visible = (route === 2 || route === 5) && !cut && !inbound.visible
-      if (traffic.visible) traffic.position.z = ((t * 6.7 - d) % 8) - 4
+      const jam = (route === 1 || route === 2 || route === 5 || route === 7) && !inbound.visible
+      traffic[0].visible = jam
+      traffic[1].visible = jam && !cut
+      if (jam) for (const g of traffic) g.position.z = ((t * 6.7 - d) % 8) - 4
       return thunder
     },
   }

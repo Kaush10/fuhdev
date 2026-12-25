@@ -227,6 +227,7 @@ dialog {
     linear-gradient(var(--paper) 0 0) 8px 0 / calc(100% - 16px) 100% no-repeat;
 }
 dialog[open] {
+  outline: 0;
   animation: slip 0.24s var(--snap);
 }
 dialog::backdrop {

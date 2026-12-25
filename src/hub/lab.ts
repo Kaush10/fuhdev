@@ -62,6 +62,7 @@ export function lab(s: Ride, host: Host, redraw: () => void): Tab {
       return `<div class="tools">${segment('view', ['Skill tree', 'Upgrades'], view, 'Lab bench')}</div>${view ? upgrades() : skills()}`
     },
     live: () => void (view && affordable !== offers() && redraw()),
+    offer: () => offers().includes('1') || tree.some(({ cost }, i) => canLight(s, i) && s.cred >= cost),
     act: {
       view(arg) {
         view = Number(arg)

@@ -27,10 +27,10 @@ export type Kit = Record<MoveName, Move>
 export const crewKit: Kit = {
   jab: move('jab', { damage: 4, next: 'cross' }),
   cross: move('cross', { damage: 4, recovery: 10, reach: 1.4, next: 'hook' }),
-  hook: move('hook', { startup: 6, active: 4, recovery: 16, reach: 1.5, damage: 7, crush: 16, stun: 22, push: 0.13, stop: 8 }),
-  heavy: move('heavy', { startup: 13, active: 5, recovery: 21, reach: 1.6, high: 2.6, damage: 12, crush: 55, stun: 30, push: 0.075, launch: 0.17, stop: 10 }),
+  hook: move('hook', { startup: 6, active: 4, recovery: 16, reach: 1.5, damage: 7, crush: 16, stun: 22, push: 0.13, stop: 9 }),
+  heavy: move('heavy', { startup: 13, active: 5, recovery: 21, reach: 1.6, high: 2.6, damage: 12, crush: 55, stun: 30, push: 0.075, launch: 0.17, stop: 13 }),
   air: move('air', { startup: 3, active: 26, recovery: 4, reach: 1.15, low: -0.9, high: 0.9, damage: 8, crush: 18, stun: 20, push: 0.08, stop: 7 }),
-  yell: move('yell', { startup: 11, active: 1, recovery: 20, damage: 9, crush: 20, stun: 20, push: 0.1, stop: 6 }),
+  yell: move('yell', { startup: 11, active: 1, recovery: 20, damage: 9, crush: 20, stun: 20, push: 0.1, stop: 7 }),
   super: move('super', { startup: 6, active: 78, recovery: 26, reach: 6.4, low: 0, high: 3.4, damage: 5, crush: 10, stun: 18, push: 0.035, stop: 3 }),
   parry: move('parry', { startup: 2, active: 22, recovery: 16 }),
   taunt: move('taunt', { startup: 10, active: 40, recovery: 14 }),
@@ -41,9 +41,9 @@ export const devKit: Kit = {
   jab: move('jab', { startup: 6, damage: 4, reach: 1.45, recovery: 12, next: 'cross' }),
   cross: move('cross', { startup: 6, damage: 5, reach: 1.5, recovery: 19, push: 0.09, stun: 18 }),
   // The backpack comes all the way around.
-  heavy: move('heavy', { startup: 21, active: 6, recovery: 26, reach: 1.95, damage: 13, crush: 42, stun: 28, push: 0.15, launch: 0.12, stop: 10 }),
+  heavy: move('heavy', { startup: 21, active: 6, recovery: 26, reach: 1.95, damage: 13, crush: 42, stun: 28, push: 0.15, launch: 0.12, stop: 14 }),
   // "Go back to middle school!" barely hurts. It clears the sidewalk.
-  yell: move('yell', { startup: 20, active: 1, recovery: 28, damage: 7, crush: 26, stun: 20, push: 0.24, stop: 5 }),
+  yell: move('yell', { startup: 20, active: 1, recovery: 28, damage: 7, crush: 26, stun: 20, push: 0.24, stop: 7 }),
 }
 
 export type Helper = { damage: number; stun: number; push: number; launch: number; crush: number; line: string }
@@ -62,3 +62,8 @@ export const squad: Record<number, Helper> = {
   5: { damage: 7, stun: 22, push: 0.16, launch: 0, crush: 28, line: 'SLOW CLAP!' },
 }
 export const squadOrder = [2, 1, 3, 5]
+
+// Style counts variety. A move new to the string is worth three, a repeat one.
+export const ranks = ['VALID', 'COLD', 'COOKING', 'UNHINGED', 'GENERATIONAL']
+const steps = [5, 9, 14, 19, 25]
+export const rankOf = (flair: number) => steps.filter((step) => flair >= step).length

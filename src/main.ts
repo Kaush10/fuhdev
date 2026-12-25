@@ -69,7 +69,7 @@ function play(stage: Stage) {
       if (screen !== 'ride') board()
       ride.begin(kind)
     },
-    fight: (mode) => enterArena(mode),
+    fight: (mode, tier) => enterArena(mode, tier),
     transfer: () => changeBus(() => transfer(s)),
     mastery: () => changeBus(() => newGamePlus(s)),
     adopt(next, slot) {
@@ -228,7 +228,7 @@ function play(stage: Stage) {
       audio.play('sfx-doors')
     })
   }
-  function enterArena(mode: Mode) {
+  function enterArena(mode: Mode, tier = 0) {
     const from = screen
     if (ride.running) ride.quit()
     ride.park()
@@ -244,7 +244,7 @@ function play(stage: Stage) {
       fight ??= arena.createFight(stage, s, audio, () => leaveArena())
       home = from === 'ride' ? 'ride' : 'title'
       go('fight')
-      fight.begin(mode)
+      fight.begin(mode, tier)
     })
   }
   let home: Screen = 'title'

@@ -3,14 +3,16 @@ import { routes } from '../src/data/economy'
 import { fresh, crown, type Ride } from '../src/game'
 import { dice, rival, skills } from '../src/fight/ai'
 import { createMatch, edge, fullMeter, opening, type FightEvent, type Input, type Match, type Mode } from '../src/fight/engine'
-import { loadout, modes, payout, startMatch } from '../src/fight/setup'
+import { rankOf } from '../src/fight/moves'
+import { loadout, modes, payout, record, startMatch, tiers } from '../src/fight/setup'
+import { badges } from '../src/data/badges'
 
 const idle: Input = { move: 0, jump: false, guard: false, act: null }
 const press = (act: Input['act']): Input => ({ ...idle, act })
 const block: Input = { ...idle, guard: true }
 
-function match(mode: Mode = 'spar', s: Ride = fresh()) {
-  const m = createMatch(mode, loadout(s), 100, 1)
+function match(mode: Mode = 'spar', s: Ride = fresh(), tier = 0) {
+  const m = createMatch(mode, loadout(s), 100, 1, tier)
   const log: FightEvent[] = []
   const run = (ticks: number, you: Input = idle, dev: Input = idle) => {
     for (let i = 0; i < ticks; i++) {
@@ -18,7 +20,7 @@ function match(mode: Mode = 'spar', s: Ride = fresh()) {
       log.push(...m.events.splice(0))
     }
   }
-  run(opening + 1)
+  run(mode === 'lab' ? 41 : opening + 1)
   expect(m.stage).toBe('fight')
   const close = (gap = 1) => {
     m.you.x = -gap / 2
@@ -129,7 +131,7 @@ describe('super and assists', () => {
     m.you.meter = fullMeter
     run(1, press('super'))
     expect(m.freeze).toBeGreaterThan(30)
-    run(180)
+    run(200)
     expect(seen('super')).toBe(1)
     expect(m.you.meter).toBeLessThan(fullMeter / 2)
     expect(m.best).toBeGreaterThanOrEqual(7)
@@ -170,7 +172,7 @@ describe('super and assists', () => {
     expect(seen('tag')).toBe(1)
   })
   it('lets a sustained guard stop the flash from slowing movement', () => {
-    const { m, run, close, seen } = match('hard')
+    const { m, run, close, seen } = match('versus', fresh(), 1)
     m.dev.tag = 1
     close()
     run(1, block, press('assist'))
@@ -227,7 +229,7 @@ describe('rounds', () => {
     m.clock = 2
     m.dev.health = 30
     run(3)
-    expect(log.at(-1)).toEqual({ type: 'ko', side: 1, time: true })
+    expect(log.at(-1)).toEqual({ type: 'ko', side: 1, time: true, clean: true })
   })
   it('keeps your bruises in Endless and scales the next opponent', () => {
     const { m, run } = match('endless')
@@ -244,13 +246,130 @@ describe('rounds', () => {
   })
 })
 
+describe('difficulty tiers', () => {
+  it.each([
+    [0, 'solo', 'squad'],
+    [1, 'squad', 'squad'],
+    [2, 'unleashed', 'unleashed'],
+  ])('tier %i opens %s and follows with %s', (tier, first, second) => {
+    const { m, run } = match('versus', fresh(), tier)
+    expect(m.phase).toBe(first)
+    m.dev.health = 0
+    run(320)
+    if (tier < 2) expect(m).toMatchObject({ round: 2, phase: second })
+    else expect(m).toMatchObject({ stage: 'fight', phase: second, wins: [1, 0] })
+  })
+  it('lets the boss shrug off one jab mid-rush, but not a heavy', () => {
+    const rush = (tier: number, answer: 'jab' | 'heavy', wait: number) => {
+      const { m, run, close, seen } = match('versus', fresh(), tier)
+      m.phase = 'unleashed'
+      close(1.3)
+      run(1, idle, press('heavy'))
+      run(wait)
+      run(1, press(answer))
+      run(answer === 'jab' ? 6 : 15)
+      return [seen('shrug'), m.dev.pose]
+    }
+    expect(rush(2, 'jab', 8)).toEqual([1, 'attack'])
+    expect(rush(1, 'jab', 8)).toEqual([0, 'hurt'])
+    expect(rush(2, 'heavy', 0)).toEqual([0, 'launched'])
+  })
+  it('opens the boss with a Hard win and pays each rung more', () => {
+    const s = fresh()
+    s.relics[crown] = true
+    expect(tiers.map((tier) => tier.locked(s))).toEqual([false, false, true])
+    const paid = [0, 1, 2].map((tier) => {
+      const { match: m } = startMatch(s, 'versus', tier, 1)
+      m.won = true
+      return payout(s, m).cred
+    })
+    expect(paid).toEqual([12, 20, 30])
+    expect(tiers[2].locked(s)).toBe(false)
+    expect([s.hardWins, s.bossWins]).toEqual([1, 1])
+  })
+})
+
+describe('practice lab', () => {
+  it('never ends, never knocks anyone out and hands the bars back after a string', () => {
+    const { m, run, close } = match('lab')
+    const { clock } = m
+    close()
+    run(1, press('heavy'))
+    run(12)
+    m.dev.health = 3
+    run(8)
+    expect(m.dev.health).toBe(1)
+    expect(m.stage).toBe('fight')
+    run(200)
+    expect(m).toMatchObject({ stage: 'fight', clock })
+    expect(m.dev.health).toBe(m.dev.max)
+    expect(m.you.meter).toBe(fullMeter)
+  })
+  it('gives Dev three jobs: stand, guard and fight back', () => {
+    const { match: m, brain, think } = startMatch(fresh(), 'lab', 0, 5)
+    while (m.stage !== 'fight') m.step(idle, idle)
+    expect(think()).toMatchObject({ guard: false, act: null, move: 0 })
+    brain.drill = 1
+    expect(think().guard).toBe(true)
+    brain.drill = 2
+    let busy = false
+    for (let t = 0; t < 600; t++) {
+      const input = think()
+      busy ||= !!input.act || !!input.move
+      m.step(idle, input)
+    }
+    expect(busy).toBe(true)
+  })
+  it('totals the string it is counting, and pays nothing', () => {
+    const s = fresh()
+    const { m, run, close } = match('lab', s)
+    close()
+    for (let i = 0; i < 9; i++) run(4, press('jab'))
+    expect(m.best).toBe(3)
+    // Jab, cross and hook at 100%, 92% and 84%.
+    expect(m.damage).toBeCloseTo(4 + 4 * 0.92 + 7 * 0.84)
+    expect(payout(s, m)).toMatchObject({ cred: 0, aura: 0 })
+    expect(s).toMatchObject({ bestCombo: 3, bestDamage: 14, cred: 0 })
+  })
+})
+
+describe('style', () => {
+  it('ranks variety over repetition', () => {
+    expect([0, 4, 5, 9, 14, 19, 25].map(rankOf)).toEqual([0, 0, 1, 2, 3, 4, 5])
+    const { m, run, close } = match('lab')
+    close()
+    for (let i = 0; i < 9; i++) run(4, press('jab'))
+    // Three moves, all different.
+    expect([m.you.flair, m.rank]).toEqual([9, 2])
+    m.you.comboHold = 0
+    run(120)
+    m.you.meter = fullMeter
+    close(2)
+    run(1, press('super'))
+    run(150)
+    // Nine waves of one move: more hits, no more style than that.
+    expect(m.best).toBeGreaterThanOrEqual(8)
+    expect(m.you.flair).toBeLessThan(14)
+  })
+  it('calls a round won untouched clean, and a scratched one not', () => {
+    const { m, run, log } = match('finale')
+    m.dev.health = 0
+    run(320)
+    m.you.health -= 1
+    m.dev.health = 0
+    run(2)
+    expect(log.flatMap((e) => (e.type === 'ko' ? [e.clean] : []))).toEqual([true, false])
+    expect(m.clean).toBe(1)
+  })
+})
+
 describe('opponent', () => {
-  function winRate(mode: Mode, level: number, player: keyof typeof skills) {
+  function winRate(mode: Mode, level: number, player: keyof typeof skills, tier = 0) {
     let wins = 0
     for (let seed = 0; seed < 24; seed++) {
       const s = fresh()
       s.crew.fill(level)
-      const { match: m, think } = startMatch(s, mode, seed)
+      const { match: m, think } = startMatch(s, mode, tier, seed)
       const you = rival(m, m.you, skills[player], dice(500 + seed))
       for (let t = 0; t < 60 * 600 && m.stage !== 'over'; t++) {
         m.step(you(), think())
@@ -266,7 +385,7 @@ describe('opponent', () => {
     const even = winRate('finale', 5, 'finale')
     expect(even).toBeGreaterThan(0.5)
     expect(winRate('finale', 0, 'spar')).toBeLessThan(0.4)
-    expect(winRate('hard', 0, 'finale')).toBeLessThan(0.2)
+    expect(winRate('versus', 0, 'finale', 1)).toBeLessThan(0.2)
   })
   it('rewards training against the same opponents without making the first finale impossible', () => {
     const beginner = winRate('finale', 0, 'finale')
@@ -275,12 +394,12 @@ describe('opponent', () => {
     expect(veteran).toBeGreaterThan(beginner)
     const s = fresh()
     s.mastery = 6
-    const { match: spar } = startMatch(s, 'spar', 32)
-    expect(spar.dev.max).toBe(startMatch(fresh(), 'spar', 32).match.dev.max)
+    const { match: spar } = startMatch(s, 'spar', 0, 32)
+    expect(spar.dev.max).toBe(startMatch(fresh(), 'spar', 0, 32).match.dev.max)
   })
   it('plays the same match from the same seed', () => {
     const play = () => {
-      const { match: m, think } = startMatch(fresh(), 'finale', 42)
+      const { match: m, think } = startMatch(fresh(), 'finale', 0, 42)
       for (let t = 0; t < 2000; t++) m.step(idle, think())
       return [m.you.health, m.dev.x, m.clock]
     }
@@ -294,9 +413,9 @@ describe('payout', () => {
     s.route = 9
     s.earned = routes[9].fare
     s.owned[1] = 10
-    const { match: m } = startMatch(s, 'finale', 1)
+    const { match: m } = startMatch(s, 'finale', 0, 1)
     m.won = true
-    expect(modes.filter((mode) => mode.locked(s)).map((mode) => mode.mode)).toEqual(['versus', 'hard', 'endless'])
+    expect(modes.filter((mode) => mode.locked(s)).map((mode) => mode.mode)).toEqual(['versus', 'endless'])
     const first = payout(s, m)
     expect(first).toMatchObject({ first: true, cred: 100 })
     expect(first.aura).toBeGreaterThan(0)
@@ -306,10 +425,51 @@ describe('payout', () => {
   })
   it('pays Endless by opponents cleared', () => {
     const s = fresh()
-    const { match: m } = startMatch(s, 'endless', 1)
+    const { match: m } = startMatch(s, 'endless', 0, 1)
     m.cleared = 6
     expect(payout(s, m).cred).toBe(12)
     expect(s.endless).toBe(6)
+  })
+  it('keeps a streak from a run nobody finished, and never lowers it', () => {
+    const s = fresh()
+    const { match: m } = startMatch(s, 'endless', 0, 1)
+    m.cleared = 4
+    record(s, m)
+    expect(s).toMatchObject({ endless: 4, fights: 0, cred: 0 })
+    m.cleared = 2
+    record(s, m)
+    expect(s.endless).toBe(4)
+  })
+  it('holds Endless level across laps, so a streak always means the same thing', () => {
+    const later = { ...fresh(), mastery: 4 }
+    const [a, b] = [fresh(), later].map((s) => startMatch(s, 'endless', 0, 1).match)
+    expect([b.dev.max, b.foePower]).toEqual([a.dev.max, a.foePower])
+    expect(startMatch(later, 'versus', 0, 1).match.dev.max).toBeGreaterThan(startMatch(fresh(), 'versus', 0, 1).match.dev.max)
+  })
+  it('hands out badges for nothing but bragging', () => {
+    const s = fresh()
+    const worn = () => badges.filter((badge) => badge.earned(s)).map((badge) => badge.name)
+    expect(worn()).toEqual(['Front Crew'])
+    const before = loadout(s)
+    s.endless = 7
+    s.bossWins = 1
+    s.cups.fill(3)
+    expect(worn()).toEqual(['Front Crew', 'Unbothered', 'Night Shift', 'Gold Standard'])
+    s.badge = 6
+    expect(loadout(s)).toEqual(before)
+    expect(s.cred).toBe(0)
+  })
+})
+
+describe('mastery card', () => {
+  it('changes nothing on a first lap and one thing per lap after that', () => {
+    const at = (mastery: number) => loadout({ ...fresh(), mastery })
+    expect(at(0)).toMatchObject({ start: 0, rest: 480, perfect: 7, finish: 1 })
+    expect(at(1)).toMatchObject({ start: 100, rest: 480, perfect: 7, finish: 1 })
+    expect(at(3)).toMatchObject({ start: 100, rest: 360, perfect: 7, finish: 1 })
+    expect(at(5)).toMatchObject({ rest: 360, perfect: 10, finish: 1 })
+    expect(at(6)).toMatchObject({ start: 100, rest: 360, perfect: 10, finish: 1.15 })
+    expect(match('spar', { ...fresh(), mastery: 1 }).m.you.meter).toBe(100)
   })
 })
 
@@ -342,7 +502,7 @@ describe('space and recovery', () => {
     const { m, close, run } = match()
     close()
     run(1, press('heavy'))
-    run(93)
+    run(96)
     expect(m.dev.pose).toBe('rise')
     run(13)
     expect(m.dev.pose).toBe('idle')
@@ -368,7 +528,7 @@ describe('space and recovery', () => {
 
 describe('buffered inputs', () => {
   it('takes a jump at the bell and an air attack in the same tick', () => {
-    const { match: m } = startMatch(fresh(), 'spar', 17)
+    const { match: m } = startMatch(fresh(), 'spar', 0, 17)
     for (let i = 0; i < opening - 4; i++) m.step(idle, idle)
     m.step({ ...press('jab'), jump: true }, idle)
     for (let i = 0; i < 4; i++) m.step(idle, idle)

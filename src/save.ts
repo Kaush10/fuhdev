@@ -2,7 +2,8 @@ import { all } from './counterplay'
 import { maxLevel } from './data/crew'
 import { settle } from './data/achievements'
 import { pass, routes, tuning } from './data/economy'
-import { advance, cloutFor, fresh, recordGear, type Ride } from './game'
+import { badges } from './data/badges'
+import { advance, cloutFor, crown, fresh, recordGear, type Ride } from './game'
 import { stops } from './route'
 
 export const saveKey = 'fuhdev.ride.v1'
@@ -56,7 +57,7 @@ type Legacy = typeof legacy
 type Fields = Record<string, unknown>
 
 // Highest legal value per field. Everything else only has to be a finite number from zero up.
-const whole = new Set(['stamps', 'counters', 'route', 'owned', 'tuned', 'pass', 'crew', 'stars', 'cred', 'clout', 'honors', 'mastery', 'bestGroove', 'perks', 'roles', 'loadout', 'jukebox', 'warnings'])
+const whole = new Set(['stamps', 'counters', 'route', 'owned', 'tuned', 'pass', 'crew', 'stars', 'cred', 'clout', 'honors', 'mastery', 'bestGroove', 'perks', 'roles', 'loadout', 'jukebox', 'warnings', 'cups', 'badge', 'bestDamage', 'bestRank'])
 const shared = { encore: 10, pull: 3, bass: 8, glance: 45, damage: 100, levels: 100 }
 const legacyCaps: Record<string, number> = { ...shared, stamps: 255, counters: 7, route: 4, perks: 2, lapTime: 96 }
 const caps: Record<string, number> = {
@@ -68,6 +69,9 @@ const caps: Record<string, number> = {
   crew: maxLevel,
   pass: Math.max(...pass.map((p) => p.max)),
   stars: 3,
+  cups: 3,
+  badge: badges.length - 1,
+  bestRank: 5,
   roles: 3,
   loadout: 5,
   jukebox: 3,
@@ -134,6 +138,12 @@ function modernize(old: Legacy): Ride {
   return s
 }
 
+// 2.0 and 2.1 wrote schema 7. Every relic already won counts as a bronze cup.
+function bronze(old: Fields): Fields {
+  const { relics } = old
+  return { ...old, version: 8, cups: Array.isArray(relics) && relics.slice(0, crown).map(Number), bestDamage: 0, bestRank: 0, clean: 0, bossWins: 0, badge: 0 }
+}
+
 export function parse(raw: string | null): Ride | undefined {
   let data: unknown
   try {
@@ -142,6 +152,7 @@ export function parse(raw: string | null): Ride | undefined {
     return
   }
   if (!data || typeof data !== 'object') return
+  if ((data as Fields).version === 7) data = bronze(data as Fields)
   if ((data as Fields).version !== fresh().version) {
     const old = toLegacy(data as Fields)
     if (old.version !== legacy.version || !shaped(old, legacy, legacyCaps)) return
