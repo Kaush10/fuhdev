@@ -1,7 +1,23 @@
-import { achievements, hypePercent } from './data/achievements'
+import { landmarks } from './route'
+import { achievements, hypePercent, trophies } from './data/achievements'
 import { load, save } from './save'
 import { branches, fmt, gear, routes, shelf } from './data/economy'
-import { buy, clout, cost, gearOutput, ready, stamp, transfer, unlocked, type Ride } from './game'
+import {
+  buy,
+  clout,
+  cost,
+  gearOutput,
+  quote,
+  ready,
+  thresholds,
+  tier,
+  volume,
+  type Bulk,
+  stamp,
+  transfer,
+  unlocked,
+  type Ride,
+} from './game'
 
 export const el = <T extends HTMLElement = HTMLElement>(selector: string) =>
   document.querySelector<T>(selector)!
@@ -30,6 +46,27 @@ export function drawer(s: Ride, purchase: (reset: boolean) => void) {
     items = el('#items')
   const tabs = Array.from(document.querySelectorAll('nav button'))
   let tab = 0
+  const bulk = el('#bulk')
+  let quantity: Bulk = 1
+  const sizes: Bulk[] = [1, 10, 'max']
+  const controls = bulk.querySelectorAll('button')
+  controls.forEach((button, i) => {
+    button.onclick = () => {
+      quantity = sizes[i]
+      controls.forEach((b) => b.setAttribute('aria-pressed', String(b === button)))
+      refresh()
+    }
+  })
+  function milestone() {
+    const db = thresholds[tier(volume(s))]
+    const next = s.owned.indexOf(0)
+    const trophy = trophies.find((_, i) => !(s.counters & (1 << i)))
+    const leg = Math.floor(s.lapTime / 12) + Number(s.lapTime % 12 >= 10)
+    label('#next-db', db ? db + ' dB' : 'Top tier')
+    label('#next-gear', next < 0 ? 'All 10 lit' : gear[next].name + ' · ' + fmt(gear[next].cost) + ' ⚡')
+    label('#next-place', landmarks[leg % landmarks.length])
+    label('#next-win', trophy?.name ?? 'All 3 won')
+  }
   const row = (name: string, value: string) =>
     '<div class="row"><span>' + name + '</span><b>' + value + '</b></div>'
   let unlocks = 0,
@@ -51,20 +88,28 @@ export function drawer(s: Ride, purchase: (reset: boolean) => void) {
     )
   }
   function render() {
+    bulk.hidden = tab !== 0
     if (tab === 1) unlocks = count()
     if (tab === 2) canTransfer = ready(s)
     const scroll = items.scrollTop
     tabs.forEach((b, i) => b.classList.toggle('active', i === tab))
     if (tab === 0) {
-      items.innerHTML = gear
-        .map((g, i) => {
-          const amount = gearOutput(s, i)
-          const goal = [5, 15, 30].find((n) => n > s.owned[i])
-          const progress = goal ? `<i style="width:${(s.owned[i] / goal) * 100}%"></i>` : ''
-          return `<button data-id="${i}">${progress}<span>${g.name}</span><strong>${s.owned[i]}</strong>
-        <small>+${fmt(amount)} /${i ? 'sec' : 'yell'}${i ? ' · ' + g.perk : ' · +base dB'}</small><b>${fmt(cost(s, i))} ⚡</b></button>`
-        })
-        .join('')
+      items.innerHTML =
+        `<div id="milestone">
+        <div>Next milestone <b id="next-db"></b></div>
+        <div>Gear <b id="next-gear"></b></div>
+        <div>Window <b id="next-place"></b></div>
+        <div>Trophy <b id="next-win"></b></div>
+      </div>` +
+        gear
+          .map((g, i) => {
+            const amount = gearOutput(s, i)
+            const goal = [5, 15, 30].find((n) => n > s.owned[i])
+            const progress = goal ? `<i style="width:${(s.owned[i] / goal) * 100}%"></i>` : ''
+            return `<button data-id="${i}">${progress}<span>${g.name}</span><strong>${s.owned[i]}</strong>
+        <small>+${fmt(amount)} /${i ? 'sec' : 'yell'}${i ? ' · ' + g.perk : ' · +base dB'}</small><b></b></button>`
+          })
+          .join('')
     } else if (tab === 1) {
       items.innerHTML =
         '<p>Unlock boosts as you earn Aura. Own 5, 15 or 30 of one item to double its output.</p>' +
@@ -99,6 +144,7 @@ export function drawer(s: Ride, purchase: (reset: boolean) => void) {
         row('Peak volume', s.peak + ' dB') +
         row('Yells', fmt(s.yells)) +
         row('Mega echoes', fmt(s.megas)) +
+        row('Best on-beat streak', fmt(s.bestGroove)) +
         row('Timed echoes', fmt(s.echoes)) +
         row('Best chain', s.bestEcho ? s.bestEcho + '×' : '—') +
         row('Sneak jackpots', fmt(s.sneaks)) +
@@ -121,13 +167,24 @@ export function drawer(s: Ride, purchase: (reset: boolean) => void) {
     )
     if (pane.hidden) return
     label('#bar strong', fmt(s.aura))
+    if (tab === 0) milestone()
     if (tab === 2) label('#progress', fmt(s.earned) + ' Aura')
     items.querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => {
       const i = Number(b.dataset.id)
-      b.disabled =
-        tab === 0
-          ? s.aura < cost(s, i)
-          : tab === 1
+      if (tab === 0) {
+        const { price, count } = quote(s, i, quantity)
+        const amount = price || cost(s, i)
+        const display = amount < 1e6 ? amount.toLocaleString('en-US') : fmt(amount)
+        const text = (quantity === 'max' && count ? count + '× · ' : '') + display + ' ⚡'
+        const tag = b.querySelector('b')!
+        if (tag.textContent !== text) {
+          tag.textContent = text
+          b.title = (count || 1) + ' for ' + amount.toLocaleString('en-US') + ' Aura'
+        }
+        b.disabled = !count || price > s.aura
+      } else
+        b.disabled =
+          tab === 1
             ? !unlocked(s, i) || s.bought[i] || s.aura < shelf[i].cost
             : i !== s.route + 1 || !ready(s)
     })
@@ -219,7 +276,7 @@ export function drawer(s: Ride, purchase: (reset: boolean) => void) {
           items.querySelector('.stamps')?.scrollIntoView({ block: 'nearest' })
         },
       )
-    } else if (buy(s, i, tab === 1)) {
+    } else if (buy(s, i, tab === 1, quantity)) {
       purchase(false)
       render()
     }

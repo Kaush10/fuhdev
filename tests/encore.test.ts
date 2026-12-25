@@ -45,7 +45,7 @@ describe('Full-bus Encore', () => {
     s.mostGenerators = 44
     s.peak = 182
     s.levels = [61, 77, 0]
-    const { lapTime, pull, bass, glance, encore, ...v3 } = s
+    const { lapTime, pull, bass, glance, encore, counters, bestGroove, allProps, purist, ...v3 } = s
     const loaded = load(JSON.stringify({ ...v3, version: 3 }), s.saved)
     expect(loaded.valid).toBe(true)
     expect(loaded.state).toEqual(s)

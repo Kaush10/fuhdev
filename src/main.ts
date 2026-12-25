@@ -1,4 +1,5 @@
 import './style.css'
+import { counterplay, grooveChain, onBeat, tactics, type Action } from './counterplay'
 import { achievements } from './data/achievements'
 import { restore, save } from './save'
 import {
@@ -27,7 +28,8 @@ import { drawer, el, label, modal } from './drawer'
 import { logo } from './logo'
 
 const { state: s, seconds, offline } = restore()
-const scene = createScene(el('#bus'), el('#comic'), s)
+const duel = counterplay(s)
+const scene = createScene(el('#bus'), el('#comic'), s, duel)
 el('h1').innerHTML = logo
 if (scene) play(scene)
 else {
@@ -44,6 +46,35 @@ function play(view: NonNullable<typeof scene>) {
     update = 0
   const golden = goldenEvents(s.gold)
   let echo = echoWindow(s)
+  const groove = grooveChain()
+  const trigger = el('#yell')
+  const tactic = el('#tactic')
+  let db = volume(s)
+  function showTactic() {
+    tactic.hidden = duel.active < 0
+    if (tactic.hidden) return
+    const move = tactics[duel.active]
+    label('#tactic b', move.icon)
+    label('#tactic strong', move.title)
+    label('#tactic span', move.hint)
+    view.defend(duel.active)
+  }
+  function prize(amount: number) {
+    el('#prize').textContent =
+      (s.encore ? 'ENCORE BREAK!' : 'CRASH OUT!') + ' +' + fmt(amount) + ' Aura jackpot'
+    audio.ding()
+  }
+  function counter(action: Action) {
+    const win = duel.tryBreak(action)
+    if (!win) return
+    showTactic()
+    view.breakMove(win.move)
+    audio.bass()
+    toast('+' + fmt(win.burst) + ' Aura • ' + tactics[win.move].reward + '× yell')
+    if (win.jackpot) prize(win.jackpot)
+    checkAchievements()
+    save(s)
+  }
   let timeout = 0,
     lastMood = -1,
     lastSave = 0
@@ -80,6 +111,8 @@ function play(view: NonNullable<typeof scene>) {
       audio.brakes()
       cam = 0
       golden.end()
+      duel.step(0, volume(s))
+      showTactic()
       echo = echoWindow(s)
       toast('All aboard • ' + routes[s.route].line)
     } else audio.ding()
@@ -121,7 +154,7 @@ function play(view: NonNullable<typeof scene>) {
     el('#route').style.setProperty('--route', r.color)
     label('#aura', fmt(s.aura))
     label('#income', '+' + rateLabel(click) + '/yell · ' + rateLabel(passive) + ' Aura/sec')
-    const db = volume(s)
+    db = volume(s)
     const next = tier(db)
     if (!title && next > level) view.tier(next)
     level = next
@@ -258,10 +291,11 @@ function play(view: NonNullable<typeof scene>) {
     const result = playToy(s, name, golden)
     if (result === undefined) return
     if (name === 'cord') audio.stop('bell', level)
-    if (result === 'gold') return collect()
-    if (result === 'bass') audio.bass()
+    if (result === 'gold') collect()
+    else if (result === 'bass') audio.bass()
     else if (result === 'quiet') audio.ding()
     else toast('Stop requested! +' + fmt(result) + ' Aura')
+    counter(name)
     hud()
   }
   cord.onclick = () => (golden.active === 0 ? toy('cord') : collect())
@@ -291,24 +325,25 @@ function play(view: NonNullable<typeof scene>) {
     choices.hidden = true
     if (!levels.hidden) el('#mix').click()
     start = performance.now()
-    el('#yell').classList.add('down')
+    trigger.classList.add('down')
     void audio.unlock(level)
   }
   const lungPower = () => Math.min(1, (performance.now() - start) / 1170)
   function cancel() {
     start = -1
     charge.hidden = true
-    el('#yell').classList.remove('down')
+    trigger.classList.remove('down')
   }
   function release() {
     if (start < 0) return
-    const result = yell(s, lungPower(), Math.random(), echo.tap(performance.now() / 1000))
+    const chainHit = echo.tap(performance.now() / 1000)
+    const result = yell(s, lungPower(), Math.random(), chainHit, groove(audio.beat()))
     checkAchievements()
     golden.quiet = 0
     chain.classList.remove('ready')
     cancel()
     const lead = view.yell(result)
-    audio.shout(result.db, result.mega, result.echo, lead)
+    audio.shout(result.db, result.mega, result.echo, lead, result.groove)
     const plus = document.createElement('b')
     plus.textContent =
       (result.echo > 1 ? result.echo + '× ECHO! ' : '') +
@@ -318,13 +353,16 @@ function play(view: NonNullable<typeof scene>) {
       fmt(result.gain)
     plus.style.left = (result.mega ? 50 : 38 + Math.random() * 24) + '%'
     plus.style.top = 63 + Math.random() * 3 + '%'
+    if (result.groove) {
+      const tag = document.createElement('small')
+      tag.textContent = 'ON-BEAT +50%' + (result.groove > 1 ? ' • ' + result.groove : '')
+      plus.prepend(tag)
+      plus.style.left = '50%'
+    }
     el('#burst').append(plus)
     plus.onanimationend = () => plus.remove()
-    if (result.jackpot) {
-      el('#prize').textContent =
-        (s.encore ? 'ENCORE BREAK!' : 'CRASH OUT!') + ' +' + fmt(result.jackpot) + ' Aura jackpot'
-      audio.ding()
-    }
+    if (result.jackpot) prize(result.jackpot)
+    if (duel.active >= 0) counter({ mega: result.mega, echo: chainHit, groove: result.groove })
     hud()
   }
   const canvas = el('#bus')
@@ -332,11 +370,15 @@ function play(view: NonNullable<typeof scene>) {
     if (!title && !e.buttons && e.pointerType !== 'touch') view.pick(e.offsetX, e.offsetY)
   }
   canvas.onpointerleave = () => view.pick(-1, -1)
-  for (const target of [canvas, el('#yell')]) {
+  for (const target of [canvas, trigger]) {
     target.onpointerdown = (e) => {
       if (!e.isPrimary || e.button !== 0 || title) return
       if (target === canvas) {
         const prop = view.pick(e.offsetX, e.offsetY, true)
+        if (prop === 'dev') {
+          counter(prop)
+          return hud()
+        }
         if (prop) return toy(prop)
       }
       if (target === canvas && golden.active === 1 && view.anchor.visible) {
@@ -357,7 +399,7 @@ function play(view: NonNullable<typeof scene>) {
     }
     target.onpointercancel = cancel
   }
-  el('#yell').onclick = (e) => {
+  trigger.onclick = (e) => {
     if (!e.detail) {
       inhale()
       release()
@@ -395,6 +437,9 @@ function play(view: NonNullable<typeof scene>) {
         if (!save(s)) toast('Storage unavailable • playing without saves')
         lastSave = now
       }
+      const defense = duel.active
+      duel.step(dt, db)
+      if (duel.active !== defense) showTactic()
       const active = golden.active
       if (golden.step(dt, start !== -1)) collect()
       else if (active !== golden.active && golden.active !== -1) audio.ding()
@@ -421,6 +466,9 @@ function play(view: NonNullable<typeof scene>) {
       label('#echo span', (rhythm.ready ? 'TAP! ' : 'Echo ') + rhythm.next * (s.encore ? 2 : 1) + '×')
       tick.style.transform = 'scaleX(' + Math.min(1, rhythm.progress) + ')'
     } else if (!chain.hidden) chain.hidden = true
+    const beat = audio.beat()
+    const lit = !title && onBeat(beat)
+    if (trigger.classList.contains('beat') !== lit) trigger.classList.toggle('beat', lit)
     const cue = view.frame(
       Math.min(dt, 0.065),
       cam,
@@ -431,7 +479,7 @@ function play(view: NonNullable<typeof scene>) {
       rhythm.active ? rhythm.progress : -1,
       rhythm.next,
       level,
-      audio.pulse(),
+      0.5 + 0.5 * Math.cos(beat * Math.PI * 2),
     )
     if (cue) {
       updateStop()

@@ -2,7 +2,8 @@ import * as T from 'three'
 import { box, canvas, group, panel, weld } from './blocks'
 import { stops, type Trip } from '../route'
 import { toys } from './toys'
-import { passengers, rearview } from './passengers'
+import { cabinGear } from './gear'
+import { rearview } from './passengers'
 import type { Ride } from '../game'
 
 const navy = 0x142749,
@@ -55,7 +56,7 @@ function placard(parent: T.Group, text: string, bg: string, x: number, z: number
   panel(parent, c, 2.1, 0.39, x, 3.275, z, true).rotation.y = x > 0 ? -Math.PI / 2 : Math.PI / 2
 }
 
-export function interior(bus: T.Group) {
+export function interior(bus: T.Group, dev: T.Group) {
   const seats = group(bus),
     roof = group(bus),
     far = group(bus),
@@ -133,8 +134,10 @@ export function interior(bus: T.Group) {
           true,
         )
       box(roof, navy, side * 1.94, 3.736, z, 0.4, 0.12, 0.4)
+      box(pa, 0x121833, side * 1.94, 3.62, z, 0.448, 0.22, 0.56)
+      box(pa, 0xff1736, side * 1.81, 3.615, z + 0.289, 0.104, 0.077, 0.024, true)
       for (let j = -2; j <= 2; j++)
-        box(pa, 0xffbe3e, side * 1.94, 3.667, z + j * 0.062, 0.295, 0.033, 0.027, true)
+        box(pa, 0xffbe3e, side * 1.94, 3.5, z + j * 0.062, 0.295, 0.033, 0.027, true)
     }
     for (let j = -4; j <= 4; j++) {
       const a = j * 0.307
@@ -188,12 +191,12 @@ export function interior(bus: T.Group) {
   brand.fillText('JBL', 1, 11)
   panel(speaker, brand, 0.155, 0.083, 0, 0, 0.18, true)
   const { mirror, glance } = rearview(roof)
-  const cheer = passengers(bus)
+  const gear = cabinGear(bus, seats)
   const cord = group(bus)
   const string = group(bus)
   box(string, 0xffdc17, 0, -0.5, 0, 0.044, 1, 0.049, true)
   box(string, navy, 0, -0.074, 0, 0.137, 0.148, 0.121)
-  const props = toys(cord, speaker, mirror)
+  const props = toys(cord, speaker, mirror, dev)
   box(cord, 0xffbf13, 0, 0.127, 0, 0.086, 0.292, 0.096, true)
   for (const side of [-1, 1]) box(cord, 0xffd827, side * 0.22, 0.064, 0, 0.067, 0.352, 0.082, true)
   box(cord, 0xffec49, 0, 0.234, 0, 0.495, 0.085, 0.105, true)
@@ -306,7 +309,7 @@ export function interior(bus: T.Group) {
     marquee.position.z = portrait ? 0.909 : 1.558
     if (!cut && !close) glance(t, s, level, event === 2, portrait, pulse)
     mirror.visible = seats.visible = !close
-    cheer(t, s, hit, close, pulse)
+    gear(s, pulse, hit)
     if (cut) for (const wheel of wheels) wheel.rotation.x = trip.distance / 0.67
     for (const { door, side } of doors) door.position.z = 5.22 + side * (0.47 + trip.doors * 0.75)
     cord.visible = string.visible = !close
@@ -330,7 +333,7 @@ export function interior(bus: T.Group) {
         ? Math.sin(t * 38) > -0.34
         : level < 2 || hit < 0.16 || Math.sin(t * 37) > -0.94 + level * 0.117
     pa.visible = !!s.owned[8]
-    pa.position.y = -0.025 * (1 + Math.sin(t * 14))
+    pa.position.y = -0.035 * (1 + Math.sin(t * 42)) * (pulse + hit)
     speaker.visible = !close && !!s.owned[4]
     speaker.scale.setScalar(
       (portrait ? 1.28 : 1) + (s.bass > 4 ? 0.43 : 0.157) * Math.abs(Math.sin(t * 6.4)) + 0.17 * hit,

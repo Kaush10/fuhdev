@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { bake, group } from './blocks'
+import type { Duel } from '../counterplay'
+import { bake, group, pixelScale } from './blocks'
 import { interior } from './bus'
 import { characters } from './characters'
 import { effects } from './effects'
@@ -12,7 +13,7 @@ import { weather } from './weather'
 
 export const cameras = ['Aisle POV', 'Dev Cam', 'Side Cutaway', 'Hype Orbit']
 
-export function createScene(canvas: HTMLCanvasElement, layer: HTMLCanvasElement, s: Ride) {
+export function createScene(canvas: HTMLCanvasElement, layer: HTMLCanvasElement, s: Ride, duel: Duel) {
   const context = canvas.getContext('webgl2', {
     alpha: false,
     antialias: false,
@@ -23,10 +24,11 @@ export function createScene(canvas: HTMLCanvasElement, layer: HTMLCanvasElement,
   const scene = new T.Scene()
   const bus = group(scene)
   const road = street(scene)
+  const backdrop = scene.background as T.Texture
   const trip = journey(s)
-  const inside = interior(bus)
   const speech = banter()
-  const { animate, heads } = characters(bus, scene, speech)
+  const { animate, heads, broken } = characters(bus, scene, speech, duel)
+  const inside = interior(bus, heads[0])
   const sky = weather(bus)
   const fx = effects(bus)
   bake()
@@ -35,6 +37,7 @@ export function createScene(canvas: HTMLCanvasElement, layer: HTMLCanvasElement,
     if (object instanceof T.Mesh) {
       object.updateMatrix()
       object.matrixAutoUpdate = false
+      if (object.material.map) renderer.initTexture(object.material.map)
     }
   })
   const camera = new T.PerspectiveCamera(54, 1, 0.04, 80)
@@ -44,6 +47,9 @@ export function createScene(canvas: HTMLCanvasElement, layer: HTMLCanvasElement,
     const w = canvas.clientWidth,
       h = canvas.clientHeight
     camera.aspect = w / h
+    backdrop.repeat.set(Math.min(1, camera.aspect / 1.6), Math.min(1, 1.6 / camera.aspect))
+    backdrop.offset.set(0.78 * (1 - backdrop.repeat.x), 0.5 * (1 - backdrop.repeat.y))
+    pixelScale.value = 480 / s.resolution
     const scale = s.resolution / Math.max(w, h)
     renderer.setSize(Math.round(w * scale), Math.round(h * scale), false)
     const pixel = Math.max(1.55, Math.min(3, w / 420))
@@ -64,12 +70,24 @@ export function createScene(canvas: HTMLCanvasElement, layer: HTMLCanvasElement,
   return {
     resize,
     tier: speech.tier,
+    defend: speech.defend,
+    breakMove(move: number) {
+      speech.breakMove(move)
+      broken(move)
+      fx.reward()
+    },
     yell(result: ReturnType<typeof yell>) {
       fx.yell(result.mega, !!(result.jackpot && s.encore))
       return speech.call(result)
     },
     pick(x: number, y: number, tap = false) {
-      return inside.props.pick(camera, x / canvas.clientWidth, y / canvas.clientHeight, tap)
+      return inside.props.pick(
+        camera,
+        x / canvas.clientWidth,
+        y / canvas.clientHeight,
+        tap,
+        duel.active === 1,
+      )
     },
     postcard(done: BlobCallback) {
       // Read the freshly drawn frame before the browser discards its drawing buffer.
@@ -137,7 +155,7 @@ export function createScene(canvas: HTMLCanvasElement, layer: HTMLCanvasElement,
       } else if (cut) {
         const station = reduced ? 1 : 1 - trip.speed ** 2
         camera.position.set(14.3 + station * 3.4, 3.36, station * 2.51)
-        camera.lookAt(0, 2.23 + station * 0.19, station * 2.51)
+        camera.lookAt(0, 2.96 + station * 0.37, station * 2.51)
         camera.fov = T.MathUtils.radToDeg(2 * Math.atan(Math.max(0.33, 0.7 / aspect)))
       } else if (cam === 3) {
         camera.position.set(
@@ -148,8 +166,10 @@ export function createScene(canvas: HTMLCanvasElement, layer: HTMLCanvasElement,
         camera.lookAt(0, 2.07, -4.22)
         camera.fov = portrait ? 85 : 64
       } else {
-        camera.position.set(0.049 * Math.sin(t * 1.58), 2.742, 6.255)
-        camera.lookAt(0, 1.937, -3.55)
+        const glance =
+          portrait && !reduced ? 1 - T.MathUtils.smoothstep(Math.abs(trip.inbound + 4), 5, 21) : 0
+        camera.position.set(0.049 * Math.sin(t * 1.58) - 1.43 * glance, 2.742 + 0.12 * glance, 6.255)
+        camera.lookAt(-2.35 * glance, 1.937, -3.55)
         camera.fov = portrait ? 91 : Math.max(55, 82 / aspect)
       }
       if (elapsed < 1) {
@@ -162,11 +182,11 @@ export function createScene(canvas: HTMLCanvasElement, layer: HTMLCanvasElement,
       const outside = camera.position.x > 1.82
       const rear = !outside && (close || cam === 3 || camera.position.z < 3.3)
       speech.step(dt)
-      sky(t, s.route, s.encore, outside)
       road(t, s.route, level, hit, outside, rear, trip, s.encore, pulse)
+      sky(t, s.route, s.encore, outside, trip.inbound)
       inside.frame(t, s, level, hit, outside, rear, event, remaining, portrait, trip, mega, pulse)
       inside.props.frame(dt)
-      animate(t, s, level, hit, inhale, mega, rear)
+      animate(t, dt, s, level, hit, inhale, mega, rear)
       const tension = reduced ? 0 : inhale ** 2
       const zoom = 1 + force * (cut ? 0.025 : 0.087) + (s.crash && !cut ? 0.02 : 0) + tension * 0.086
       if (camera.zoom !== zoom || lastFov !== camera.fov || camera.aspect !== lastAspect) {

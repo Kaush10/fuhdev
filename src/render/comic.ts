@@ -32,6 +32,7 @@ const glyphs: Record<string, number[]> = {
   '2': [98, 81, 73, 73, 70],
   '5': [39, 69, 69, 69, 57],
   ' ': [0, 0],
+  ',': [64, 48],
   "'": [3],
   '.': [96, 96],
   '!': [95, 95],
@@ -102,7 +103,7 @@ export function comic(layer: HTMLCanvasElement, heads: Group[], speech: ReturnTy
     y = Math.max(y, limit)
     if (acrossDev && y + 22 > devY - radius) return
     if (x < right && x + image.width > left && Math.abs(y - top) < 24) return
-    if (y > h * 0.61 || point.y > 1 - (2 * (limit + 13)) / h) return
+    if (y > h * 0.61 || (slot.line < 2 && point.y > 1 - (2 * (limit + 13)) / h)) return
     ctx.drawImage(image, x, y)
     const tail = Math.max(x + 10, Math.min(x + image.width - 10, tip))
     ctx.fillStyle = ink

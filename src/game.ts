@@ -22,7 +22,11 @@ export const tiers = [
 export const events = ['Golden Pull-Cord', 'Green St Hype Stop', 'Act casual!']
 export function fresh() {
   return {
-    version: 4,
+    version: 5,
+    counters: 0,
+    bestGroove: 0,
+    allProps: false,
+    purist: false,
     lapTime: 3,
     encore: 0,
     pull: 0,
@@ -60,8 +64,24 @@ export function fresh() {
 }
 export type Ride = ReturnType<typeof fresh>
 export const clout = (s: Ride) => 4 ** s.route
-export const cost = (s: Ride, i: number) => Math.ceil(gear[i].cost * 1.16 ** s.owned[i])
-const thresholds = [55, 75, 95, 120, 150, 180]
+export type Bulk = 1 | 10 | 'max'
+export const cost = (s: Ride, i: number, offset = 0) =>
+  Math.ceil(gear[i].cost * 1.16 ** (s.owned[i] + offset))
+
+// Round each term just as a single purchase would, including the last affordable copy.
+export function quote(s: Ride, i: number, bulk: Bulk) {
+  let price = 0,
+    count = 0
+  while (bulk === 'max' || count < bulk) {
+    const next = price + cost(s, i, count)
+    if (bulk === 'max' && next > s.aura) break
+    price = next
+    count++
+  }
+  return { price, count }
+}
+
+export const thresholds = [60, 75, 95, 120, 150, 180]
 export function tier(db: number) {
   let i = 0
   while (i < thresholds.length && db >= thresholds[i]) i++
@@ -83,6 +103,7 @@ export function volume(s: Ride) {
 
 export function recordGear(s: Ride) {
   const generators = s.owned.reduce((sum, count, i) => (i ? sum + count : sum), 0)
+  s.allProps ||= s.owned.every(Boolean)
   s.mostGenerators = Math.max(s.mostGenerators, generators)
   s.peak = Math.max(s.peak, volume(s))
 }
@@ -115,7 +136,7 @@ export function rates(s: Ride) {
   return { passive: passive * bonus, click: click * bonus * (s.bass > 4 ? 2 : 1) }
 }
 
-function earn(s: Ride, amount: number) {
+export function earn(s: Ride, amount: number) {
   s.aura += amount
   s.earned += amount
   s.total += amount
@@ -137,12 +158,12 @@ export function unlocked(s: Ride, i: number) {
   const u = shelf[i]
   return 'index' in u ? s.owned[u.index] >= u.need : s.earned >= u.cost / 2
 }
-export function buy(s: Ride, i: number, upgrade = false) {
-  const price = upgrade ? shelf[i].cost : cost(s, i)
-  if (s.aura < price || (upgrade && (!unlocked(s, i) || s.bought[i]))) return false
+export function buy(s: Ride, i: number, upgrade = false, bulk: Bulk = 1) {
+  const { price, count } = upgrade ? { price: shelf[i].cost, count: 1 } : quote(s, i, bulk)
+  if (!count || s.aura < price || (upgrade && (!unlocked(s, i) || s.bought[i]))) return false
   s.aura -= price
   if (upgrade) s.bought[i] = true
-  else s.owned[i]++
+  else s.owned[i] += count
   recordGear(s)
   return true
 }
@@ -258,7 +279,18 @@ export function echoWindow(s: Ride) {
 }
 
 export const lungs = (s: Ride) => (s.bought[3] ? 0.54 : 0.72)
-export function yell(s: Ride, charge: number, roll = Math.random(), echo = 1) {
+export function hitDev(s: Ride, damage: number, click: number, passive: number) {
+  s.damage += damage
+  if (s.damage < 100) return 0
+  s.damage = 0
+  s.crash = 2.4
+  s.crashes++
+  const jackpot = 20 * click + 16 * passive
+  earn(s, jackpot)
+  return jackpot
+}
+
+export function yell(s: Ride, charge: number, roll = Math.random(), echo = 1, groove = 0) {
   const { click, passive } = rates(s)
   const mega = charge >= lungs(s) && charge <= 0.94
   const crit = roll < Math.min(0.3, s.owned[3] * 0.02)
@@ -268,6 +300,8 @@ export function yell(s: Ride, charge: number, roll = Math.random(), echo = 1) {
       ? 2
       : 1
   s.yells++
+  s.purist ||= s.resolution === 320
+  s.bestGroove = Math.max(s.bestGroove, groove)
   if (mega) s.megas++
   const db = volume(s)
   s.peak = Math.max(s.peak, db)
@@ -277,18 +311,9 @@ export function yell(s: Ride, charge: number, roll = Math.random(), echo = 1) {
   }
   const factor = s.encore && echo > 1 ? 2 * echo : echo
   const chainPower = echo > 1 ? factor * (s.bought[36] ? 2 : 1) * (s.perks[2] === 1 ? 2 : 1) : 1
-  const gain = click * power * chainPower * (mega && s.perks[1] === 1 ? 2 : 1)
+  const gain = click * power * chainPower * (mega && s.perks[1] === 1 ? 2 : 1) * (groove ? 1.5 : 1)
   earn(s, gain)
-  let jackpot = 0
-  if (!s.crash) {
-    s.damage += (1.4 + (db - 32) / 9) * (mega ? 4 : 1)
-    if (s.damage >= 100) {
-      s.damage = 0
-      s.crash = 2.4
-      s.crashes++
-      jackpot = 20 * click + 16 * passive
-      earn(s, jackpot)
-    }
-  }
-  return { db, gain, mega, power, jackpot, echo: factor }
+  const damage = (1.4 + (db - 32) / 9) * (mega ? 4 : 1)
+  const jackpot = s.crash ? 0 : hitDev(s, damage, click, passive)
+  return { db, gain, mega, power, jackpot, echo: factor, groove }
 }

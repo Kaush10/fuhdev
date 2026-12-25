@@ -17,7 +17,7 @@ const files = { bell, doors, engine, chime, crowd: cheers, jay, cam, mo, z }
 const rates = [1.08, 1.03, 1.15, 1.1]
 
 export function audioEngine(s: Ride) {
-  let loopStart = 0
+  let loopStart = -1
   let ctx: AudioContext
   let main: GainNode, voice: GainNode, effects: GainNode, music: GainNode, echo: GainNode
   let filter: BiquadFilterNode, noise: AudioBuffer
@@ -26,7 +26,7 @@ export function audioEngine(s: Ride) {
   let bass: BiquadFilterNode
 
   function mix(level: number) {
-    if (!ctx) return
+    if (!main) return
     const now = ctx.currentTime
     main.gain.setTargetAtTime(s.mute ? 0 : 0.61, now, 0.01)
     voice.gain.setTargetAtTime(s.voice ? s.levels[0] / 100 : 0, now, 0.01)
@@ -75,6 +75,7 @@ export function audioEngine(s: Ride) {
       loop.buffer = await decode(track)
       loop.loop = true
       loop.connect(filter)
+      loop.loopEnd = 20
       loopStart = ctx.currentTime
       loop.start(loopStart)
     } catch {
@@ -128,7 +129,7 @@ export function audioEngine(s: Ride) {
     source.start(t)
     source.stop(t + duration)
   }
-  function shout(db: number, mega: boolean, echo: number, lead: number | undefined) {
+  function shout(db: number, mega: boolean, echo: number, lead: number | undefined, groove: number) {
     const level = tier(db)
     mix(level)
     const power = (0.087 + level * 0.048) * (mega ? 1.35 : 1) * (echo > 1 ? 1.18 : 1)
@@ -159,21 +160,26 @@ export function audioEngine(s: Ride) {
       clips.crowd &&
       s.sfx &&
       !s.mute &&
-      (level >= 2 || mega || s.owned[1] || echo > 1) &&
-      now - lastCrowd > 1.09
+      (groove || level >= 2 || mega || s.owned[1] || echo > 1) &&
+      now - lastCrowd > (groove ? 0.42 : 1.09)
     ) {
       lastCrowd = now
-      play('crowd', 0.42 + level * 0.167 + (echo > 1 ? 0.31 : 0), 1.09 - Math.random() * 0.19, 0.24)
+      play(
+        'crowd',
+        0.42 + level * 0.167 + (groove ? 0.46 : echo > 1 ? 0.31 : 0),
+        groove ? 1.23 : 1.09 - Math.random() * 0.19,
+        groove ? 0 : 0.24,
+      )
     }
   }
   return {
     unlock,
     mix,
     shout,
-    pulse() {
-      if (!s.encore) return 0
-      const beat = ctx?.state === 'running' ? ctx.currentTime - loopStart : s.encore
-      return 0.5 + 0.5 * Math.cos(beat * Math.PI * 4)
+    beat() {
+      return loopStart >= 0 && ctx.state === 'running'
+        ? (ctx.currentTime - loopStart) * 2
+        : performance.now() / 500
     },
     stop(cue: Cue, level: number) {
       if (cue !== 'bell') mix(level)

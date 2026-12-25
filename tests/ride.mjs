@@ -3,7 +3,7 @@ import { mkdir, writeFile, stat } from 'node:fs/promises'
 import { chromium, webkit } from 'playwright'
 import { preview } from 'vite'
 
-const directory = '/tmp/fuhdev-v4-qa'
+const directory = '/tmp/fuhdev-v5-qa'
 await mkdir(directory, { recursive: true })
 const previewServer = await preview({ preview: { host: '127.0.0.1', port: 0 } })
 const url = previewServer.resolvedUrls.local[0]
@@ -72,10 +72,10 @@ async function ride(engine) {
     const overlap = await page.evaluate(() => {
       const boxes = [
         ...document.querySelectorAll(
-          '#line,#sound,.plate,#view,#quality,#postcard,#shop,#yell,#hop,#echo,#lungs,#award,#toast,#prize',
+          '#line,#sound,.plate,#view,#quality,#postcard,#shop,#yell,#tactic,#hop,#echo,#lungs,#award,#toast,#prize,aside',
         ),
       ]
-        .map((node) => ({ id: node.id, rect: node.getBoundingClientRect() }))
+        .map((node) => ({ id: node.id || node.localName, rect: node.getBoundingClientRect() }))
         .filter((b) => b.rect.width)
       for (const { id, rect: a } of boxes) {
         if (a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight) return id + ' clipped'
@@ -110,6 +110,142 @@ async function ride(engine) {
     const path = directory + '/' + name + '-' + label + '.png'
     await photo.saveAs(path)
     assert.ok((await stat(path)).size > 10000)
+  }
+  const checkV5 = async () => {
+    await page.setViewportSize(desktop)
+    await seed({ aura: 1000 })
+    for (const preset of [480, 720, 320]) {
+      if (preset !== 480) await click('#quality')
+      assert.equal((await state()).resolution, preset)
+      assert.equal(await page.locator('#bus').evaluate((canvas) => canvas.width), preset)
+      await shot('pixels-' + preset)
+    }
+    await page.reload()
+    await click('#hop')
+    assert.match(await page.locator('#quality').innerText(), /320p PS1/)
+    await click('#quality')
+    await page.waitForFunction(() => !document.querySelector('#yell').classList.contains('beat'))
+    await page.waitForFunction(() => document.querySelector('#yell').classList.contains('beat'))
+    await press('Space')
+    assert.match(await page.locator('#burst').innerText(), /ON-BEAT \+50%/)
+    await shot('groove')
+
+    const next = async (time, stop, label, view = '3') => {
+      await seed({ lapTime: time })
+      await press(view)
+      await page.waitForTimeout(600)
+      assert.ok((await page.locator('#stop').innerText()).includes(stop))
+      await shot(label)
+    }
+    await next(9.4, 'GREEN & WRIGHT', 'green-st')
+    await next(19.1, 'ILLINI UNION', 'altgeld-approach')
+    // Track the brass bells above the roof in the actual drawing buffer as the bus brakes.
+    const bells = () =>
+      page.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() => {
+              const bus = document.querySelector('#bus')
+              const c = document.createElement('canvas').getContext('2d')
+              c.canvas.width = bus.width
+              c.drawImage(bus, 0, -Math.floor(bus.height * 0.28))
+              const pixels = c.getImageData(0, 0, bus.width, Math.floor(bus.height * 0.11)).data
+              let total = 0,
+                count = 0
+              for (let i = 0; i < pixels.length; i += 4) {
+                if (pixels[i] > 205 && pixels[i + 1] > 142 && pixels[i + 2] < 105) {
+                  total += (i / 4) % bus.width
+                  count++
+                }
+              }
+              resolve(count ? total / count : -1)
+            }),
+          ),
+      )
+    const approach = await bells()
+    await page.waitForTimeout(1550)
+    const arrived = await bells()
+    assert.ok(approach > 0 && arrived - approach > 40, `Altgeld scroll ${approach} → ${arrived}`)
+    await shot('altgeld')
+    await next(33.2, 'MAIN QUAD', 'foellinger')
+    await next(57.5, 'TRANSIT PLAZA', 'terminal')
+    await next(39.56, 'COUNTY MARKET', 'headlights', '1')
+    await page.waitForTimeout(590)
+    await shot('inbound-22')
+    const owned = Array(10).fill(1)
+    await seed({ owned, route: 1 })
+    await page.waitForTimeout(450)
+    await shot('all-props')
+    await click('#shop')
+    await click('#bulk button:nth-of-type(2)')
+    await shot('gear-ten')
+
+    for (const mobile of [false, true]) {
+      const prefix = mobile ? 'phone-' : ''
+      await page.setViewportSize(mobile ? phone : desktop)
+      if (mobile) {
+        await next(9.4, 'GREEN & WRIGHT', 'phone-green-st')
+        await next(21.5, 'ILLINI UNION', 'phone-altgeld')
+        await next(39.56, 'COUNTY MARKET', 'phone-headlights', '1')
+        await page.waitForTimeout(590)
+        await shot('phone-inbound-22')
+        await seed({ resolution: 320 })
+        await shot('phone-pixels-320')
+        await click('#quality')
+        await shot('phone-pixels-480')
+      }
+      await seed({ aura: 1000 })
+      await click('#shop')
+      await click('#bulk button:nth-of-type(2)')
+      const price = (n) =>
+        Array.from({ length: n }, (_, i) => Math.ceil(8 * 1.16 ** i)).reduce((a, b) => a + b)
+      assert.match(await page.locator('[data-id="0"] b').innerText(), new RegExp('^' + price(10)))
+      await shot(prefix + 'bulk-10')
+      await click('[data-id="0"]')
+      assert.equal((await state()).aura, 1000 - price(10))
+      await click('#bulk button:nth-of-type(3)')
+      await shot(prefix + 'bulk-max')
+      await click('[data-id="0"]')
+      const { aura, owned } = await state()
+      assert.equal(aura, 1000 - price(owned[0]))
+      assert.ok(owned[0] > 10 && price(owned[0] + 1) > 1000)
+      await click('#close')
+      const duel = async (counters, title, label) => {
+        await seed({ counters, owned: [6, 5, 4, 2, 1, 0, 0, 0, 0, 0] })
+        await press('2')
+        await page.locator('#tactic').filter({ hasText: title }).waitFor()
+        await page.waitForTimeout(450)
+        await shot(prefix + label)
+      }
+      await duel(0, 'AirPods', 'anc')
+      if (mobile) {
+        await page.keyboard.down('Space')
+        await page.waitForFunction(() => document.querySelector('#lungs span').textContent === 'RELEASE!')
+        await page.keyboard.up('Space')
+      } else {
+        await press('Space')
+        await page.waitForFunction(() => document.querySelector('#echo').classList.contains('ready'))
+        await press('Space')
+      }
+      await page.waitForTimeout(208)
+      await shot(prefix + 'anc-pop')
+      assert.equal((await state()).counters, 1)
+      await duel(1, 'Fake call', 'call')
+      const { width, height } = mobile ? phone : desktop
+      await page.mouse.click(width / 2, height * (mobile ? 0.56 : 0.605))
+      assert.equal((await state()).counters, 3)
+      assert.equal((await state()).yells, 0)
+      await shot(prefix + 'exposed')
+      if (!mobile) {
+        await duel(3, 'Behind Ginger', 'duck')
+        await press('1')
+        await page.waitForTimeout(610)
+        await page.mouse.click(1095, 350)
+        assert.equal((await state()).counters, 7)
+        await shot('flushed')
+      }
+    }
+    await page.setViewportSize(desktop)
   }
   const checkCabin = async (mobile) => {
     const prefix = mobile ? 'phone-' : ''
@@ -324,7 +460,7 @@ async function ride(engine) {
     await click('#export')
     const field = page.getByLabel('Save string')
     const exported = await field.inputValue()
-    assert.equal(JSON.parse(exported).version, 4)
+    assert.equal(JSON.parse(exported).version, 5)
     await click('#confirm')
     await seed({ aura: 22 })
     await click('#shop')
@@ -342,6 +478,7 @@ async function ride(engine) {
     await page.locator('#hop').waitFor()
     assert.equal((await state()).route, 4)
     assert.equal((await state()).owned[9], 1)
+    await checkV5()
     await checkCabin(false)
     await checkCabin(true)
     await page.setViewportSize(desktop)

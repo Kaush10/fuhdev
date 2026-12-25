@@ -59,6 +59,10 @@
           <div id="buff"></div>
           <div id="prize" hidden></div>
         </div>
+        <div id="tactic" role="status" hidden>
+          <b></b>
+          <div><strong></strong><span></span></div>
+        </div>
         <button id="event" hidden><b></b><span></span></button>
         <div id="echo" hidden><span></span><i></i></div>
         <div id="burst"></div>
@@ -70,7 +74,7 @@
           <div id="cameras">
             <button id="view"></button>
             <div id="choices" hidden></div>
-            <button id="quality"></button>
+            <button id="quality" title="Pixel crispness"></button>
             <button id="postcard" aria-label="Save Postcard (P)" title="Save Postcard (P)">
               <svg width="22" height="18" viewBox="0 0 11 9" fill="currentColor" aria-hidden="true">
                 <path fill-rule="evenodd" d="M0 2H3V0H8V2H11V9H0ZM3 3V8H8V3ZM4 4H7V7H4Z" />
@@ -78,7 +82,7 @@
             </button>
           </div>
           <div id="action">
-            <button id="yell" class="gold">Yell “Fuh You Dev!”</button>
+            <button id="yell" class="gold"><i aria-hidden="true"></i>Yell “Fuh You Dev!”</button>
             <div id="hint"><b>SPACE</b> or tap • hold to overcharge</div>
           </div>
           <button id="shop"><i></i> Shop <em></em></button>
@@ -95,6 +99,10 @@
         ><button id="close" aria-label="Close shop">✕</button>
       </div>
       <nav><button>Shop</button><button>Upgrades</button><button>Routes</button><button>Stats</button></nav>
+      <div id="bulk" role="group" aria-label="Buy quantity">
+        <span>Buy</span><button aria-pressed="true">1×</button><button aria-pressed="false">10×</button
+        ><button aria-pressed="false">Max</button>
+      </div>
       <div id="items"></div>
     </aside>
     <dialog>

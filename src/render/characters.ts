@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { earbuds, rig } from './gear'
+import type { Duel } from '../counterplay'
 import { roster, type Rider } from '../data/roster'
 import { box, canvas, group, panel, tint, movingBlocks, weld } from './blocks'
 import type { banter } from '../banter'
@@ -301,23 +303,49 @@ function arm(
   piece(hand, r.skin, 0, 0, 0, 0.18, 0.232, 0.18)
   piece(hand, tint(r.skin, 0.86), -side * 0.079, -0.029, 0.078, 0.099, 0.132, 0.136)
   for (let j = -1; j <= 1; j++) piece(hand, tint(r.skin, 1.12), 0, j * 0.054, 0.092, 0.159, 0.042, 0.029)
-  const item = group(hand)
-  const flash = group(item)
+  const cuff = r.name === 'Jay' ? group(hand) : null
+  if (cuff) {
+    box(cuff, r.skin, -side * 0.026, 0.119, 0.059, 0.218, 0.214, 0.153, false, side * 0.261)
+    box(cuff, 0xffbd22, 0, -0.116, 0, 0.264, 0.09, 0.264, true)
+    box(cuff, 0xfff4be, 0, -0.051, 0, 0.248, 0.04, 0.249, true)
+  }
+  const foam = r.name === 'Cam' && side === 1 ? group(hand) : null
+  if (foam) {
+    box(foam, 0xff6421, 0, 0.165, 0, 0.38, 0.395, 0.168)
+    box(foam, 0xff6421, 0.118, 0.516, 0, 0.145, 0.362, 0.168)
+    box(foam, 0xff9b27, -0.189, 0.082, 0, 0.154, 0.215, 0.189, false, 0.492)
+    for (const z of [-0.093, 0.093]) {
+      box(foam, 0xfffee2, 0, 0.16, z, 0.067, 0.245, 0.024, true)
+      box(foam, 0xfffee2, 0, 0.057, z, 0.195, 0.052, 0.024, true)
+    }
+  }
   const camera = r.name === 'Z' && side === 1,
     lead = r.name === 'Jay' && side === -1,
     dev = r.name === 'Dev'
-  if ((dev && side === -1) || camera) {
+  const call = dev && side === -1 ? group(hand) : null
+  const item = camera || lead || call ? group(hand) : null
+  const flash = camera && item ? group(item) : null
+  const screen = call && group(call)
+  if (call && screen) {
+    box(call, 0x57f7ff, 0, 0.137, 0.072, 0.324, 0.57, 0.121, true)
+    box(call, 0x081127, 0, 0.137, 0.14, 0.283, 0.506, 0.038, true)
+    box(call, 0x6e9fbe, 0, 0.353, 0.163, 0.119, 0.023, 0.01, true)
+    for (let i = -2; i <= 2; i++)
+      box(screen, 0x65ff8b, i * 0.047, 0.146, 0.164, 0.027, i % 2 ? 0.184 : 0.079, 0.01, true)
+  }
+  if (item && (call || camera)) {
     box(item, 0x10142b, 0, 0.105, 0.065, 0.264, 0.429, 0.062)
     box(item, 0x503e60, 0, 0.105, 0.103, 0.24, 0.405, 0.023)
     box(item, 0x61e5ff, 0, 0.105, 0.029, 0.234, 0.376, 0.013, true)
     for (const x of [-0.075, -0.008]) box(item, 0xa0bedc, x, 0.243, 0.125, 0.049, 0.052, 0.03)
     box(item, 0xffbf31, 0, 0.061, 0.119, 0.079, 0.079, 0.02, true, 0.79)
-    if (camera) {
+    if (flash) {
+      rig(item)
       for (let j = 0; j < 4; j++)
         box(flash, 0xfffee4, 0, 0.268, 0.155, 0.06, 0.75 - j * 0.09, 0.039, true, j * 0.785)
       box(flash, 0xd9ffff, 0, 0.268, -0.01, 0.39, 0.062, 0.054, true)
     }
-  } else if (lead) {
+  } else if (item) {
     box(item, 0x20294d, 0, 0.132, 0, 0.116, 0.302, 0.126)
     for (let j = 0; j < 6; j++) {
       const size = 0.163 + j * 0.082
@@ -327,8 +355,8 @@ function arm(
     box(item, 0xffbe21, 0, 0.26, 0.6, 0.193, 0.193, 0.06)
   }
   const pointing = 'age' in r && side === (r.name === 'Jay' || r.name === 'Z' ? 1 : -1)
-  const finger = group(hand)
-  if (pointing) box(finger, r.skin, 0, 0.082, 0.178, 0.084, 0.088, 0.231)
+  const finger = pointing ? group(hand) : null
+  if (finger) box(finger, r.skin, 0, 0.082, 0.178, 0.084, 0.088, 0.231)
   return (
     t: number,
     s: Ride,
@@ -338,20 +366,40 @@ function arm(
     beat: number,
     hit: number,
     bend: number,
+    calling: boolean,
+    exposed: boolean,
   ) => {
+    if (call && screen) {
+      call.visible = calling || exposed
+      screen.visible = calling
+    }
+    if (foam) foam.visible = !!s.owned[1]
+    if (cuff) cuff.visible = !!s.owned[0]
     const mic = lead && !!s.owned[5]
-    const phone = dev && (phase < 3 || phase === 4) && side === -1
+    const phone = call && !call.visible && (phase < 3 || phase === 4)
     const recording = camera && !!s.owned[3]
-    item.visible = phone || mic || recording
-    flash.visible = recording && (hit > 0.87 || Math.sin(t * 5) > 0.96)
+    if (item) item.visible = phone || mic || recording
+    if (flash) flash.visible = recording && (hit > 0.87 || Math.sin(t * 5) > 0.96)
     hand.rotation.set(0, 0, 0)
     elbow.set(side * (width / 2 + 0.116), h - 0.437, 0.107)
     wrist.set(side * 0.352, h - 0.605, 0.453 + beat * 0.032)
-    finger.visible = pointing && shout && !recording
-    if (finger.visible) {
+    if (finger) finger.visible = shout && !recording && !cuff?.visible
+    if (cuff?.visible && !mic) {
+      elbow.set(side * 0.569, h - 0.032, 0.36)
+      wrist.set(side * 0.336, h + 0.203 + hit * 0.104, 0.485)
+      hand.rotation.set(-0.271, side * 0.41, side * 0.33)
+    } else if (finger?.visible) {
       elbow.set(side * 0.47, h + 0.22, 0.382)
       wrist.set(side * 0.419, h + 0.58, 0.76)
       hand.rotation.set(-0.39, -side * 0.27, 0)
+    } else if (call?.visible) {
+      elbow.set(-0.72, h - 0.186, 0.31)
+      wrist.set(exposed ? -0.438 : -0.597, h + (exposed ? 0.136 : 0.282), exposed ? 0.742 : 0.247)
+      hand.rotation.set(0, exposed ? 0.18 : 0.311, exposed ? 0.14 : -0.082)
+    } else if (foam?.visible) {
+      elbow.set(0.557, h + 0.062, 0.25)
+      wrist.set(0.53, h + 0.416 + beat * 0.137, 0.347)
+      hand.rotation.z = -0.21 + beat * 0.14
     } else if (phone) {
       const scroll = phase === 2 || phase === 4
       wrist.set(-0.217, h + (scroll ? 0.072 : -0.16) + beat * (scroll ? 0.047 : 0.012), 0.666)
@@ -404,7 +452,10 @@ function arm(
   }
 }
 
-export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<typeof banter>) {
+export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<typeof banter>, duel: Duel) {
+  let reaction = -1,
+    remaining = 0,
+    duck = 0
   const heads: T.Group[] = []
   const limbs = movingBlocks()
   const positions = [
@@ -500,6 +551,8 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
     map.repeat.set(1 / faces.length, 0.25)
     const arms = [-1, 1].map((side) => arm(limbs.add, body, r, side, h, width))
     return (t: number, s: Ride, phase: number, level: number, hit: number, inhale: number, mega: number) => {
+      const wince = remaining > 0 && reaction === 0
+      if (dev && (duel.active !== -1 || remaining > 0)) phase = 0
       const crash = phase === 5,
         beat = Math.sin(t * 12 + i * 1.71)
       const slot = front ? speech.front : speech.back
@@ -567,9 +620,24 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
                 ? 0.19 * beat
                 : 0.037 * sway
           : -x * (laugh ? 0.208 : 0.056) + 0.114 * sway
+      if (dev) {
+        body.position.x = -0.119 * duck
+        body.position.y -= 0.39 * duck
+        body.position.z = -0.576 * duck
+        body.rotation.z -= duck * 0.077
+        if (reaction === 2 && remaining > 0)
+          body.position.y += Math.sin(remaining * Math.PI * 2) * remaining * 0.32
+        if (wince) head.rotation.z = Math.sin(remaining * 35) * remaining * 0.25
+        else head.rotation.z = 0
+      } else if (tall) {
+        body.position.z = duck * 1.525
+        body.position.y -= duck * 0.48
+        body.rotation.x += duck * 0.43
+        body.rotation.z += duck * 0.08
+      }
       const look = dev ? phase === 1 : !front && sway >= 0.09
       const expression: Expression = dev
-        ? sink && !crash
+        ? (wince || sink) && !crash
           ? 'cringe'
           : hit > 0.716 && phase < 3
             ? 'wide'
@@ -588,12 +656,19 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
       map.offset.set(faces.indexOf(expression) / faces.length, (3 - row) * 0.25)
       jaw.visible = expression === 'laugh' || expression === 'shout'
       jaw.scale.y = 1.02 + beat * 0.263
-      for (const move of arms) move(t, s, phase, answer, laugh, beat, hit, bend)
+      for (const move of arms)
+        move(t, s, phase, answer, laugh, beat, hit, bend, duel.active === 1, reaction === 1 && remaining > 0)
     }
   })
+  const buds = earbuds(heads[0])
   const hands = limbs.mount(scene)
+  function broken(move: number) {
+    reaction = move
+    remaining = 1
+  }
   function animate(
     t: number,
+    dt: number,
     s: Ride,
     level: number,
     hit: number,
@@ -601,10 +676,13 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
     mega: number,
     close: boolean,
   ) {
+    remaining = Math.max(0, remaining - dt)
+    duck = Math.max(0, Math.min(1, duck + dt * (duel.active === 2 ? 2.9 : -6.2)))
+    buds(duel.active === 0, reaction === 0 ? remaining : 0)
     hands.count = close ? rearLimbs : limbs.blocks.length
     frontRow.visible = !close
     const phase = mood(s)
     for (let i = 0; i < (close ? 7 : rides.length); i++) rides[i](t, s, phase, level, hit, inhale, mega)
   }
-  return { animate, heads }
+  return { animate, heads, broken }
 }

@@ -1,6 +1,11 @@
 import type { Ride } from '../game'
 
 // Every goal uses a lifetime total or a personal best so transfers never remove a bonus.
+export const trophies = [
+  { name: 'AirPods Shattered', goal: 'Break ANC mode' },
+  { name: 'Fake Call Exposed', goal: 'Catch Dev on mute' },
+  { name: 'Flushed Out', goal: 'Find Dev behind Ginger' },
+]
 export const achievements: { name: string; goal: string; earned: (s: Ride) => boolean }[] = [
   { name: 'Library voice', goal: 'Yell once', earned: (s) => s.yells > 0 },
   { name: 'Deep breath', goal: 'Land a mega', earned: (s) => s.megas > 0 },
@@ -20,6 +25,10 @@ export const achievements: { name: string; goal: string; earned: (s: Ride) => bo
   { name: 'Standing only', goal: 'Own 50 generators', earned: (s) => s.mostGenerators >= 50 },
   { name: 'Connecting bus', goal: 'Transfer once', earned: (s) => s.route >= 1 },
   { name: 'Frequent rider', goal: 'Ride all 5 lines', earned: (s) => s.route === 4 },
+  ...trophies.map((trophy, i) => ({ ...trophy, earned: (s: Ride) => !!(s.counters & (1 << i)) })),
+  { name: 'On-Beat Streak', goal: 'Hit 8 beats in a row', earned: (s) => s.bestGroove >= 8 },
+  { name: 'All 10 Props Lit', goal: 'Own all 10 gear types', earned: (s) => s.allProps },
+  { name: '320p PS1 Purist', goal: 'Yell in 320p', earned: (s) => s.purist },
 ]
 
 export function hypePercent(s: Ride) {
