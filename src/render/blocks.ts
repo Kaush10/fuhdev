@@ -26,9 +26,31 @@ export const cabin = {
 
 // One pass does the whole pixel grade: light falls into bands, shadows and highlights shift hue,
 // and a 4×4 Bayer matrix breaks up the edges. The same shader bends the bus around a yell.
-function grade(material: T.Material) {
+function grade(material: T.Material, joints?: T.Group[], offsets?: T.Vector2[]) {
+  if (joints) material.customProgramCacheKey = () => 'riders-' + joints.length
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, cabin)
+    if (joints) {
+      // All vertices of a rigid piece follow one joint. The world matrices are updated by Three.
+      shader.uniforms.joints = { value: joints.map((g) => g.matrixWorld) }
+      shader.uniforms.cells = { value: offsets }
+      shader.vertexShader = `
+        attribute float joint;
+        uniform mat4 joints[${joints.length}];
+        uniform vec2 cells[${joints.length}];
+      ` + shader.vertexShader
+        .replace('#include <uv_vertex>', `
+          #include <uv_vertex>
+          #ifdef USE_MAP
+            vMapUv += cells[int(joint)];
+          #endif
+        `)
+        .replace('#include <beginnormal_vertex>', `
+          mat4 pose = joints[int(joint)];
+          vec3 objectNormal = transpose(inverse(mat3(pose))) * normal;
+        `)
+        .replace('#include <begin_vertex>', 'vec3 transformed = (pose * vec4(position, 1.)).xyz;')
+    }
     shader.vertexShader = ('uniform vec3 wave;\nvarying float vGlow;\n' + shader.vertexShader).replace(
       '#include <project_vertex>',
       `
@@ -37,11 +59,14 @@ function grade(material: T.Material) {
         spot = instanceMatrix * spot;
       #endif
       spot = modelMatrix * spot;
-      float gap = spot.z - wave.x;
-      float swell = exp(-2.6 * gap * gap) * step(abs(spot.x), 3.2) * step(abs(spot.z), 6.8);
-      // Light runs along the shell so faces in the aisle stay readable.
-      vGlow = swell * wave.z * max(step(spot.y, .25), max(smoothstep(1.35, 1.6, abs(spot.x)), smoothstep(2.4, 2.7, spot.y)));
-      spot.xy += (spot.xy - vec2(0., 1.7)) * swell * wave.y;
+      vGlow = 0.;
+      if (wave.z > 0.) {
+        float gap = spot.z - wave.x;
+        float swell = exp(-2.6 * gap * gap) * step(abs(spot.x), 3.2) * step(abs(spot.z), 6.8);
+        // Light runs along the shell so faces in the aisle stay readable.
+        vGlow = swell * wave.z * max(step(spot.y, .25), max(smoothstep(1.35, 1.6, abs(spot.x)), smoothstep(2.4, 2.7, spot.y)));
+        spot.xy += (spot.xy - vec2(0., 1.7)) * swell * wave.y;
+      }
       vec4 mvPosition = viewMatrix * spot;
       gl_Position = projectionMatrix * mvPosition;
     `,
@@ -52,10 +77,10 @@ function grade(material: T.Material) {
       uniform vec3 waveTint, shade, sunlit;
       varying float vGlow;
       float bayer() {
-        vec2 p = floor(gl_FragCoord.xy);
-        vec2 hi = mod(p, 2.), lo = mod(floor(p * .5), 2.);
-        return (dot(abs(vec2(hi.x, lo.x) - vec2(hi.y, lo.y)), vec2(8., 2.))
-          + dot(vec2(hi.y, lo.y), vec2(4., 1.)) + .5) / 16.;
+        ivec2 p = ivec2(gl_FragCoord.xy);
+        int d = p.x ^ p.y;
+        int rank = ((d & 1) << 3) | ((p.y & 1) << 2) | (d & 2) | ((p.y & 2) >> 1);
+        return (float(rank) + .5) / 16.;
       }
     ` + shader.fragmentShader
     )
@@ -84,7 +109,7 @@ function grade(material: T.Material) {
   return material
 }
 const materials = [matte, bright, printed, backlit]
-materials.forEach(grade)
+for (const material of materials) grade(material)
 
 type Layers = [T.BufferGeometry[], T.BufferGeometry[], T.BufferGeometry[], T.BufferGeometry[]]
 const parts = new Map<T.Object3D, Layers>()
@@ -186,6 +211,40 @@ export function movingBlocks() {
     return mesh
   }
   return { add, mount, blocks }
+}
+
+// Keep the back row first, so close views skip the whole front row with one draw range.
+export function batchRiders(scene: T.Scene, joints: T.Group[], rear: number, sheet: CanvasRenderingContext2D) {
+  const cells = joints.map(() => new T.Vector2())
+  const batches = [0, 2].map((layer) => {
+    const pieces: T.BufferGeometry[] = []
+    let backCount = 0
+    joints.forEach((g, index) => {
+      const group = parts.get(g)![layer]
+      for (const piece of group) {
+        const ids = new Uint8Array(piece.attributes.position.count).fill(index)
+        piece.setAttribute('joint', new T.BufferAttribute(ids, 1))
+        if (index < rear) backCount += piece.index!.count
+        pieces.push(piece)
+      }
+      group.length = 0
+    })
+    const geometry = mergeGeometries(pieces)
+    const material = layer === 0 ? matte.clone() : printed.clone()
+    if (layer === 2) material.map = texture(sheet)
+    grade(material, joints, cells)
+    const mesh = new T.Mesh(geometry, material)
+    mesh.frustumCulled = false
+    scene.add(mesh)
+    return { geometry, backCount }
+  })
+  return {
+    cells,
+    frame(close: boolean) {
+      for (const { geometry, backCount } of batches)
+        geometry.setDrawRange(0, close ? backCount : geometry.index!.count)
+    },
+  }
 }
 
 export function bake(sheet: CanvasRenderingContext2D) {

@@ -8,7 +8,7 @@ import { paintPrints } from './prints'
 import { journey } from '../route'
 import { street } from './street'
 import { banter } from '../banter'
-import type { Ride, yell } from '../game'
+import type { goldenEvents, Ride, yell } from '../game'
 import { comic } from './comic'
 import { weather } from './weather'
 
@@ -61,6 +61,7 @@ export function createScene(canvas: HTMLCanvasElement, layer: HTMLCanvasElement,
   new ResizeObserver(resize).observe(canvas)
   resize()
   const bubbles = comic(layer, heads, speech)
+  const moment: Moment = { t: 0, dt: 0, level: 0, hit: 0, pulse: 0, inhale: 0, mega: 0, shock: fx.shock }
   let t = 0,
     lastAspect = 0
   const from = new T.Vector3(),
@@ -117,20 +118,26 @@ export function createScene(canvas: HTMLCanvasElement, layer: HTMLCanvasElement,
       cam: number,
       title: boolean,
       inhale: number,
-      event: number,
-      remaining: number,
+      golden: ReturnType<typeof goldenEvents>,
       echo: number,
       next: number,
       level: number,
       pulse: number,
     ) {
+      const event = golden.active
       const slow = s.crash > 1.18 ? 0.3 : 1
       t += dt * slow
       const cue = title ? undefined : trip.step(dt * slow)
       if (title) level = 3
       const hit = fx.frame(t, dt, s, level, echo, cam, next, camera.position.z)
       const mega = fx.overcharge
-      const moment: Moment = { t, dt, level, hit, pulse, inhale, mega, shock: fx.shock }
+      moment.t = t
+      moment.dt = dt
+      moment.level = level
+      moment.hit = hit
+      moment.pulse = pulse
+      moment.inhale = inhale
+      moment.mega = mega
       const close = title || cam === 1,
         cut = !title && cam === 2
       const force = reduced ? 0 : hit * (0.15 + level * 0.142) + mega * 0.51
@@ -157,7 +164,7 @@ export function createScene(canvas: HTMLCanvasElement, layer: HTMLCanvasElement,
       const aspect = camera.aspect
       const portrait = aspect < 1
       // Lift the riders clear of the yell console.
-      const lift = [0, portrait ? -0.17 : -0.1, -0.1, -0.08][cam]
+      const lift = cam === 0 ? 0 : cam === 3 ? -0.08 : cam === 1 && portrait ? -0.17 : -0.1
       offset.set(title && !portrait ? -0.434 : 0, title ? (portrait ? 0.145 : 0.035) : lift)
       const lastFov = camera.fov
       if (close) {
@@ -198,11 +205,14 @@ export function createScene(canvas: HTMLCanvasElement, layer: HTMLCanvasElement,
       const outside = camera.position.x > 1.82
       const rear = !outside && (close || cam === 3 || camera.position.z < 3.3)
       speech.step(dt)
+      if (cue === 'doors') speech.arrive(trip.stop)
       road(t, s.route, level, hit, outside, rear, trip, s.encore, pulse)
       sky(t, s.route, s.encore, outside, trip.inbound)
-      inside.frame(moment, s, outside, rear, event, remaining, portrait, trip)
+      inside.frame(moment, s, outside, rear, golden, portrait, trip)
       inside.props.frame(dt)
-      animate(moment, s, rear)
+      const casual = golden.pose > 0 || (event === 2 && golden.quiet > 0.15)
+      if (casual) speech.front.time = 0
+      animate(moment, s, rear, casual, outside)
       const tension = reduced ? 0 : inhale ** 2
       const zoom = 1 + force * hit * (cut ? 0.034 : 0.115) + (s.crash && !cut ? 0.02 : 0) + tension * 0.086
       if (camera.zoom !== zoom || lastFov !== camera.fov || camera.aspect !== lastAspect) {
@@ -216,7 +226,7 @@ export function createScene(canvas: HTMLCanvasElement, layer: HTMLCanvasElement,
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
       renderer.render(scene, camera)
       bubbles(camera, rear, cam === 0)
-      if (event >= 0) {
+      if (event === 0 || event === 1) {
         projected.setFromMatrixPosition(inside.eventTargets[event].matrixWorld).project(camera)
         anchor.x = (1 + projected.x) / 2
         anchor.y = (1 - projected.y) / 2
@@ -225,8 +235,7 @@ export function createScene(canvas: HTMLCanvasElement, layer: HTMLCanvasElement,
           projected.z > 0 &&
           Math.abs(projected.x) < 1 &&
           Math.abs(projected.y) < 1 &&
-          inside.eventTargets[event].visible &&
-          !(outside && event === 2)
+          inside.eventTargets[event].visible
       }
       return cue
     },

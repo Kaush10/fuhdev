@@ -8,6 +8,7 @@ import {
   echoWindow,
   events,
   goldenEvents,
+  hushSeconds,
   lungs,
   mood,
   moods,
@@ -46,7 +47,7 @@ function play(view: NonNullable<typeof scene>) {
     start = -1,
     previous = performance.now(),
     update = 0
-  const golden = goldenEvents(s.gold)
+  const golden = goldenEvents(s)
   let echo = echoWindow(s)
   const groove = grooveChain()
   const trigger = el('#yell')
@@ -123,6 +124,7 @@ function play(view: NonNullable<typeof scene>) {
       audio.fare()
       cam = 0
       golden.end()
+      golden.heat = golden.pose = 0
       duel.step(0, volume(s))
       showTactic()
       echo = echoWindow(s)
@@ -231,7 +233,7 @@ function play(view: NonNullable<typeof scene>) {
     label('#view', cameras[cam])
     label('#quality b', s.resolution + 'p')
     label('#quality span', s.resolution === 320 ? 'PS1' : s.resolution === 480 ? 'Crisp' : 'Clean')
-    refresh(performance.now())
+    refresh()
   }
   function flags() {
     buttons.forEach((b) => {
@@ -326,6 +328,10 @@ function play(view: NonNullable<typeof scene>) {
   function collect() {
     const event = golden.active
     const cash = bonus(s, event)
+    if (event === 2) {
+      golden.pose = 1.4
+      sign.flash('STEALTH AURA BONUS!', '#83ffd0', 1.8)
+    }
     checkAchievements()
     toast(
       event === 0
@@ -337,6 +343,7 @@ function play(view: NonNullable<typeof scene>) {
     audio.ding()
     view.reward()
     hud()
+    save(s)
   }
   function toy(name: Toy) {
     const result = playToy(s, name, golden)
@@ -352,24 +359,19 @@ function play(view: NonNullable<typeof scene>) {
   cord.onclick = () => (golden.active === 0 ? toy('cord') : collect())
   function showEvent() {
     const event = golden.active
-    cord.hidden = event < 0
+    if (cord.hidden !== (event < 0)) cord.hidden = event < 0
     if (event < 0) return
-    const anchor = view.anchor
-    cord.style.setProperty('--x', (anchor.visible ? anchor.x * 100 : 50) + '%')
-    cord.style.setProperty('--y', (anchor.visible ? anchor.y * 100 : 36) + '%')
+    if (event !== 2) {
+      const anchor = view.anchor
+      cord.style.setProperty('--x', (anchor.visible ? (anchor.x * 100).toFixed(1) : 50) + '%')
+      cord.style.setProperty('--y', (anchor.visible ? (anchor.y * 100).toFixed(1) : 36) + '%')
+    }
     if (cord.dataset.bonus !== String(event)) {
       cord.dataset.bonus = String(event)
-      cord.disabled = event === 2
       label('#event b', events[event])
+      if (event !== 2) label('#event span', event === 0 ? 'Pull for 7× Aura!' : 'Tap for Click Storm!')
     }
-    label(
-      '#event span',
-      event === 0
-        ? 'Pull for 7× Aura!'
-        : event === 1
-          ? 'Tap for Click Storm!'
-          : 'Quiet for ' + (1.5 - golden.quiet).toFixed(1) + 's',
-    )
+    if (event === 2) label('#event span', 'Tap or hush ' + (hushSeconds - golden.quiet).toFixed(1) + 's')
   }
   function inhale() {
     if (title || start !== -1) return
@@ -390,7 +392,7 @@ function play(view: NonNullable<typeof scene>) {
     const chainHit = echo.tap(performance.now() / 1000)
     const result = yell(s, lungPower(), Math.random(), chainHit, groove(audio.beat()))
     checkAchievements()
-    golden.quiet = 0
+    golden.quiet = golden.pose = 0
     chain.classList.remove('ready')
     cancel()
     const lead = view.yell(result)
@@ -509,8 +511,14 @@ function play(view: NonNullable<typeof scene>) {
       duel.step(dt, db)
       if (duel.active !== defense) showTactic()
       const active = golden.active
-      if (golden.step(dt, start !== -1)) collect()
-      else if (active !== golden.active && golden.active !== -1) audio.ding()
+      const heat = golden.heat
+      if (golden.step(dt, start !== -1, db)) collect()
+      else if (active !== golden.active && golden.active !== -1) {
+        audio.ding()
+        if (golden.active === 2) hud()
+      } else if (heat < 3 && golden.heat >= 3) {
+        sign.flash('DRIVER ON PA...', '#ff9462', 1.5)
+      }
       if (now - update > 100 && (ticking || !pane.hidden)) {
         hud()
         update = now
@@ -538,19 +546,19 @@ function play(view: NonNullable<typeof scene>) {
     const lit = !title && onBeat(beat)
     if (trigger.classList.contains('beat') !== lit) {
       trigger.classList.toggle('beat', lit)
-      trigger.dataset.beat = String(Math.round(beat) % 4)
+      if (lit) trigger.dataset.beat = String(Math.round(beat) % 4)
     }
     const pulse = 0.5 + 0.5 * Math.cos(beat * Math.PI * 2)
     sign.step(dt, s.encore > 0)
     if (!doors.hidden) blind.step(dt, false)
     if (!title) vu.step(dt, db, pulse, power)
+    const stamps = s.stamps
     const cue = view.frame(
       Math.min(dt, 0.065),
       cam,
       title,
       power,
-      golden.active,
-      golden.time,
+      golden,
       rhythm.active ? rhythm.progress : -1,
       rhythm.next,
       level,
@@ -559,11 +567,19 @@ function play(view: NonNullable<typeof scene>) {
     if (cue) {
       updateStop()
       audio.stop(cue, level)
-      if (cue === 'doors' && s.encore) {
-        audio.bass()
-        audio.encore()
-        sign.flash('FULL-BUS ENCORE!', '#fff3b0', 2.4)
-        view.reward()
+      if (cue === 'doors') {
+        if (s.encore) {
+          audio.bass()
+          audio.encore()
+          sign.flash('FULL-BUS ENCORE!', '#fff3b0', 2.4)
+          view.reward()
+        } else if (s.stamps !== stamps) {
+          sign.flash('STAMPED! +1% AURA', '#83ffd0', 1.6)
+        }
+        if (s.stamps !== stamps) {
+          kick('#loop', ['scaleY(1.6)', 'none'], 340)
+          save(s)
+        }
         hud()
       }
     }

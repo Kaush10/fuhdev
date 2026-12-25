@@ -3,7 +3,7 @@ import { altgeld, foellinger, neon, terminal } from './campus'
 import { routes } from '../data/economy'
 import { box, cabin, canvas, group, panel, texture } from './blocks'
 import { center, measure } from './glyphs'
-import { spacing, stops, type Trip } from '../route'
+import { spacing, stations, stops, type Trip } from '../route'
 
 const cream = 0xffdfac,
   navy = 0x243550,
@@ -258,6 +258,19 @@ export function street(scene: T.Scene) {
       }
     }
   }
+  const badges = canvas(20, stops.length * 20)
+  stations.forEach(({ path }, i) => {
+    badges.setTransform(1, 0, 0, 1, 0, i * 20)
+    badges.fillStyle = '#132c5b'
+    badges.fillRect(0, 0, 20, 20)
+    badges.strokeStyle = '#ffe390'
+    badges.strokeRect(0.5, 0.5, 19, 19)
+    badges.fillStyle = '#ffe390'
+    badges.translate(2, 2)
+    badges.fill(new Path2D(path), 'evenodd')
+  })
+  const marker = panel(scene, badges, 1.28, 1.28, -3.38, 2.11, 0, true)
+  marker.material.map!.repeat.y = 1 / stops.length
   const inbound = group(scene, -4.88)
   box(inbound, 0xe2f3ff, 0, 1.09, 0, 2.93, 3.95, 11.83)
   box(inbound, 0x1155a9, 0, 0.26, 0, 3.02, 1.7, 11.94)
@@ -318,7 +331,17 @@ export function street(scene: T.Scene) {
     const d = trip.distance
     gold.position.y = Math.sin(t * 2) * 0.71
     hemi.intensity = 2.08 - r.night * 0.28 + (level >= 3 ? hit * Math.sin(t * 42) * 0.57 : 0)
-    const pass = ((d % (spacing * stops.length)) - spacing * 3.5) * 2
+    const pass = trip.inbound
+    const approach = spacing - (d % spacing)
+    marker.visible = !close && (trip.boarding || approach < 12)
+    if (marker.visible) {
+      // Look across the shelter roof in cutaway, through the left glass in the aisle.
+      marker.position.y = cut ? 5.28 : 2.14
+      marker.position.z = (trip.boarding ? 0 : approach) + (cut ? 5 : -0.36)
+      marker.rotation.y = cut ? Math.PI / 2 : 1.12
+      marker.updateMatrix()
+      marker.material.map!.offset.y = 1 - (trip.stop + 1) / stops.length
+    }
     inbound.visible = Math.abs(pass) < 28
     if (inbound.visible) {
       inbound.position.z = pass

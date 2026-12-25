@@ -181,7 +181,7 @@ describe('Bulk gear', () => {
 
 describe('v5 saves', () => {
   it('upgrades the v4 inventory, route, active toys and achievements in place', () => {
-    const { counters, purist, allProps, bestGroove, ...legacy } = fresh()
+    const { stamps, counters, purist, allProps, bestGroove, ...legacy } = fresh()
     legacy.owned.fill(1)
     legacy.bought[38] = true
     legacy.perks[0] = 2
@@ -201,7 +201,7 @@ describe('v5 saves', () => {
     expect(valid).toBe(true)
     expect(state).toMatchObject({
       ...v4,
-      version: 5,
+      version: 6,
       mostGenerators: 9,
       counters: 0,
       allProps: true,

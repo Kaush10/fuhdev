@@ -45,28 +45,28 @@ describe('Full-bus Encore', () => {
     s.mostGenerators = 44
     s.peak = 182
     s.levels = [61, 77, 0]
-    const { lapTime, pull, bass, glance, encore, counters, bestGroove, allProps, purist, ...v3 } = s
+    const { stamps, lapTime, pull, bass, glance, encore, counters, bestGroove, allProps, purist, ...v3 } = s
     const loaded = load(JSON.stringify({ ...v3, version: 3 }), s.saved)
     expect(loaded.valid).toBe(true)
     expect(loaded.state).toEqual(s)
     const ride = loaded.state
     ride.lapTime = 93.5
     journey(ride).step(0.5)
-    playToy(ride, 'speaker', goldenEvents(0))
+    playToy(ride, 'speaker', goldenEvents(ride))
     const exported = JSON.stringify(ride)
     expect(load(exported, s.saved).state).toEqual(ride)
     const { state } = load(exported, s.saved + 6000)
     expect(journey(state).stop).toBe(7)
     expect(state.encore).toBe(4)
     expect(state.bass).toBe(2)
-    expect(state.aura).toBe(6 * rates(s).passive)
+    expect(state.aura).toBe(6 * rates(ride).passive)
   })
 })
 
 describe('Aisle toys', () => {
   it('pays a cord pull once per cooldown and always honors a golden pull', () => {
     const s = fresh(),
-      event = goldenEvents(0)
+      event = goldenEvents(s)
     expect(playToy(s, 'cord', event)).toBe(5)
     expect(playToy(s, 'cord', event)).toBeUndefined()
     advance(s, 3)
@@ -80,7 +80,7 @@ describe('Aisle toys', () => {
   })
   it('gates bass behind ownership and separates boost duration from cooldown', () => {
     const s = fresh(),
-      event = goldenEvents(0)
+      event = goldenEvents(s)
     expect(playToy(s, 'speaker', event)).toBeUndefined()
     s.owned[4] = 1
     expect(playToy(s, 'speaker', event)).toBe('bass')
@@ -92,14 +92,15 @@ describe('Aisle toys', () => {
     expect(playToy(s, 'speaker', event)).toBe('bass')
   })
   it('makes the driver check for silence without replacing another event', () => {
-    const s = fresh(),
-      event = goldenEvents(1)
+    const s = fresh()
+    s.gold = 1
+    const event = goldenEvents(s)
     event.step(18, false)
     expect(playToy(s, 'mirror', event)).toBeUndefined()
     expect(event.active).toBe(1)
     event.end()
     expect(playToy(s, 'mirror', event)).toBe('quiet')
-    expect(event.step(1.5, false)).toBe(true)
+    expect(event.step(2.5, false)).toBe(true)
     bonus(s, event.active)
     event.end()
     expect(s.sneaks).toBe(1)

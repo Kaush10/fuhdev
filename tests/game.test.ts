@@ -107,9 +107,9 @@ describe('Louder and louder', () => {
     expect(echo.phase(0.97).ready).toBe(true)
     expect(yell(s, 0, 1, echo.tap(0.97)).gain).toBe(4)
   })
-  it('cycles past ignored stops and only awards a side-eye jackpot after 1.5 quiet seconds', () => {
+  it('cycles past ignored stops and only awards a side-eye jackpot after 2.5 quiet seconds', () => {
     const s = fresh(),
-      bus = goldenEvents(0)
+      bus = goldenEvents(s)
     s.aura = 10000
     for (const next of [0, 1]) {
       bus.step(bus.time, false)
@@ -121,7 +121,7 @@ describe('Louder and louder', () => {
     expect(bus.active).toBe(2)
     expect(bus.step(1.4, false)).toBe(false)
     bus.step(0.3, true)
-    expect(bus.step(1, false)).toBe(false)
+    expect(bus.step(2, false)).toBe(false)
     expect(bus.step(0.5, false)).toBe(true)
     expect(bonus(s, bus.active)).toBe(1500)
     bus.end()
@@ -190,7 +190,7 @@ describe('Ride saves', () => {
     const offline = 2 * 4 * (4 + 30 * 2 * 2e9) * 1.28
     expect(state).toMatchObject({
       ...ride,
-      version: 5,
+      version: 6,
       mostGenerators: 32,
       surge: 6,
       aura: ride.aura + offline,
@@ -206,7 +206,7 @@ describe('Ride saves', () => {
     s.owned[1] = 10
     s.bought[35] = true
     s.bought[38] = true
-    const { lapTime, pull, bass, glance, encore, counters, bestGroove, allProps, purist, ...legacy } = s
+    const { stamps, lapTime, pull, bass, glance, encore, counters, bestGroove, allProps, purist, ...legacy } = s
     const v2 = {
       ...legacy,
       version: 2,
@@ -224,7 +224,7 @@ describe('Ride saves', () => {
     const { state, offline, valid } = load(JSON.stringify(v2), 4000)
     expect(valid).toBe(true)
     expect(state).toMatchObject({
-      version: 5,
+      version: 6,
       mostGenerators: 10,
       perks: v2.perks,
       route: 2,

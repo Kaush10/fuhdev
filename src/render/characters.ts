@@ -2,7 +2,7 @@ import * as T from 'three'
 import { earbuds, rig } from './gear'
 import type { Duel } from '../counterplay'
 import { roster, type Rider } from '../data/roster'
-import { box, canvas, group, panel, tint, movingBlocks, weld } from './blocks'
+import { batchRiders, box, canvas, decal, group, tint, movingBlocks, weld } from './blocks'
 import type { Moment } from './effects'
 import { devFaces, face, faces, type Expression } from './faces'
 import type { banter } from '../banter'
@@ -145,8 +145,11 @@ function cut(head: T.Group, r: Rider) {
     }
   }
 }
-function shirt(body: T.Group, r: Rider, height: number) {
-  const c = canvas(32, 32)
+const cellWidth = 1 / (faces.length + 1)
+const cellHeight = 1 / (roster.length * 4)
+
+function shirt(body: T.Group, r: Rider, height: number, c: CanvasRenderingContext2D, row: number) {
+  c.setTransform(1, 0, 0, 1, faces.length * 32, row * 128)
   const mark = (color: string, x: number, y: number, w: number, h: number) => {
     c.fillStyle = color
     c.fillRect(x, y, w, h)
@@ -169,11 +172,12 @@ function shirt(body: T.Group, r: Rider, height: number) {
     for (const x of [10, 21]) mark('#ffeacd', x, 2, 1, 11)
     mark('#0002', 5, 22, 22, 8)
   } else return
-  panel(body, c, 0.72, height, 0, height / 2, 0.237)
+  decal(body, [1 - cellWidth, 1 - (row * 4 + 1) * cellHeight, cellWidth, cellHeight], 0, height / 2, 0.237, 0.72, height)
 }
 
 type Act = {
   phase: number
+  casual: boolean
   shout: boolean
   laugh: boolean
   beat: number
@@ -286,11 +290,11 @@ function arm(
       call.visible = calling || exposed
       screen.visible = calling
     }
-    if (foam) foam.visible = !!s.owned[1]
+    if (foam) foam.visible = !act.casual && !!s.owned[1]
     if (cuff) cuff.visible = !!s.owned[0]
-    const mic = lead && !!s.owned[5]
+    const mic = lead && !act.casual && !!s.owned[5]
     const phone = call && !call.visible && (phase < 3 || phase === 4)
-    const recording = camera && !!s.owned[3]
+    const recording = camera && !act.casual && !!s.owned[3]
     if (item) item.visible = phone || mic || recording
     if (item && dev) {
       // Loud enough and the phone leaves his hand for a full spin.
@@ -302,7 +306,12 @@ function arm(
     elbow.set(side * (width / 2 + 0.116), h - 0.437, 0.107)
     wrist.set(side * 0.352, h - 0.605, 0.453 + beat * 0.032)
     if (finger) finger.visible = shout && !recording && !cuff?.visible
-    if (cuff?.visible && !mic) {
+    if (act.casual) {
+      // Both hands on the knees. Nobody here has ever seen a megaphone.
+      elbow.set(side * 0.46, h - 0.49, 0.06)
+      wrist.set(side * 0.19, 0.18, 0.51)
+      hand.rotation.x = -1.43
+    } else if (cuff?.visible && !mic) {
       elbow.set(side * 0.569, h - 0.032, 0.36)
       wrist.set(side * 0.336, h + 0.203 + hit * 0.104, 0.485)
       hand.rotation.set(-0.271, side * 0.41, side * 0.33)
@@ -394,11 +403,15 @@ function arm(
 }
 
 export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<typeof banter>, duel: Duel) {
-  let reaction = -1,
+  let lean = 0,
+    reaction = -1,
     remaining = 0,
     duck = 0
   const heads: T.Group[] = []
   const limbs = movingBlocks()
+  const joints: T.Group[] = []
+  const sheet = canvas((faces.length + 1) * 32, roster.length * 128)
+  const tilt = [0.05, 0, 0.12, 0.04, -0.02]
   const positions = [
     [0, 0, -3.55],
     [-1.28, 0, -3.63],
@@ -434,7 +447,7 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
     box(body, tint(r.skin, 0.64), 0, h, 0, 0.347, 0.328, 0.34)
     box(body, tint(top, 0.62), 0, h - 0.023, 0.01, 0.461, 0.093, 0.467)
     if (r.print === 'hood') box(body, tint(top, 0.81), 0, h - 0.061, -0.245, 0.797, 0.253, 0.356)
-    shirt(body, r, h)
+    shirt(body, r, h, sheet, i)
     const legs = group(parent, x, y, z)
     for (const side of [-1, 1]) {
       box(body, tint(top, 0.83), side * 0.28, 0.148, 0.236, 0.109, 0.032, 0.014, false, side * 0.472)
@@ -475,23 +488,22 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
       box(head, r.hair, 0, -0.358, 0.1, 0.71, 0.147, 0.58)
       for (const side of [-1, 1]) box(head, r.hair, side * 0.392, -0.239, 0.17, 0.032, 0.251, 0.409)
     }
-    // Upload one sprite sheet per rider. Blinks and reactions only change UVs.
-    const sheet = canvas(faces.length * 32, 128)
+    // The last column holds shirts. Blinks and reactions only change the face cell.
+    joints.push(body, head)
     const glance = dev ? -1 : -Math.sign(x)
     faces.forEach((expression, col) => {
       for (let row = 0; row < 4; row++) {
-        sheet.setTransform(1, 0, 0, 1, col * 32, row * 32)
+        sheet.setTransform(1, 0, 0, 1, col * 32, i * 128 + row * 32)
         face(r, expression, row % 2 ? glance : 0, row >= 2, sheet)
       }
     })
-    const map = panel(head, sheet, 0.786, 0.783, 0, 0, 0.389).material.map!
-    map.repeat.set(1 / faces.length, 0.25)
+    decal(head, [0, 0, cellWidth, cellHeight], 0, 0, 0.389, 0.786, 0.783)
     const act = {} as Act
     const arms = [-1, 1].map((side) => arm(limbs.add, body, r, side, h, width))
     let since = 9,
       squash = 0,
       speed = 0
-    return ({ t, dt, level, inhale, mega, shock, hit: called }: Moment, s: Ride, phase: number) => {
+    return ({ t, dt, level, inhale, mega, shock, hit: called }: Moment, s: Ride, phase: number, casual: boolean) => {
       // The front row fires on the tap. Everyone else waits for the wave to reach their seat.
       since += dt
       if (front ? shock.fired : shock.passes(z)) {
@@ -509,7 +521,7 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
       const slot = front ? speech.front : speech.back
       const talking = slot.rider === i && slot.time > 0
       const answer =
-        front &&
+        front && !casual &&
         (talking ||
           hit > 0.112 ||
           (i === 8 && s.owned[1] > 0 && beat > 0.29) ||
@@ -552,7 +564,7 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
       body.rotation.y = i === 1 && laugh ? 0.3 : front && talking ? -Math.sign(x) * 0.18 : 0
       head.position.y = neck + 0.014 * Math.sin(4 * t + i) - (sink ? 0.16 : 0)
       head.rotation.x = dev
-        ? [0.05, 0, 0.12, 0.04, -0.02, -0.2 + beat * 0.113][phase] - hit * 0.14
+        ? (crash ? -0.2 + beat * 0.113 : tilt[phase]) - hit * 0.14
         : laugh
           ? -0.1 - bend * 0.62 + beat * 0.05 * riot
           : answer
@@ -571,9 +583,13 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
                 : 0.037 * sway
           : -x * (laugh ? 0.208 : 0.056) + 0.114 * sway
       if (dev) {
-        body.position.x = -0.119 * duck + (crash ? Math.sin(t * 47) * 0.022 : 0)
-        body.position.y -= 0.39 * duck
-        body.position.z = -0.576 * duck
+        body.position.x = 0.14 * duck + (crash ? Math.sin(t * 47) * 0.022 : 0)
+        body.position.y -= 0.3 * duck
+        // In cutaway Dev leans past Fluffy to look out of the open side.
+        body.position.z = -0.576 * duck * (1 - lean) + 0.46 * lean
+        body.rotation.x += 0.34 * lean
+        head.rotation.x -= 0.34 * lean
+        head.rotation.y += 1.06 * lean
         body.rotation.z -= duck * 0.077
         if (reaction === 2 && remaining > 0)
           body.position.y += Math.sin(remaining * Math.PI * 2) * remaining * 0.32
@@ -583,15 +599,23 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
             ? 0.05 * Math.sign(Math.sin(t * 9))
             : 0
       } else if (tall) {
+        body.position.x = -0.19 * duck
         body.position.z = duck * 1.525
         body.position.y -= duck * 0.48
         body.rotation.x += duck * 0.43
         body.rotation.z += duck * 0.08
       }
-      const look = dev ? phase === 1 : !front && sway >= 0.09
+      if (casual) {
+        body.rotation.set(0, 0, 0)
+        body.position.y = 0.8
+        body.scale.set(0.96, 1.084, 0.96)
+        head.position.y = neck
+        head.rotation.set(-0.08, Math.sign(x) * 1.2, 0)
+      }
+      const look = casual || (dev ? phase === 1 : !front && sway >= 0.09)
       const stunned = !front && since < 0.3 && !crash && (level > 0 || !dev)
       const chatter = Math.sin(t * 23 + i * 2) > 0
-      const expression: Expression = dev
+      const expression: Expression = casual ? 'wide' : dev
         ? wince
           ? 'cringe'
           : stunned && phase < 4
@@ -616,7 +640,8 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
                   : 'smirk'
       const blink = (t + i * 0.795) % 4.13 < (dev && phase === 0 ? 0.24 : 0.102)
       const row = (blink ? 2 : 0) + (look ? 1 : 0)
-      map.offset.set(faces.indexOf(expression) / faces.length, (3 - row) * 0.25)
+      cast.cells[2 * i + 1].set(faces.indexOf(expression) * cellWidth, 1 - (i * 4 + row + 1) * cellHeight)
+      act.casual = casual
       act.phase = phase
       act.shout = answer
       act.laugh = laugh
@@ -630,20 +655,23 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
       for (const move of arms) move(t, s, act)
     }
   })
+  const cast = batchRiders(scene, joints, 7 * 2, sheet)
   const buds = earbuds(heads[0])
   const hands = limbs.mount(scene)
   function broken(move: number) {
     reaction = move
     remaining = 1
   }
-  function animate(m: Moment, s: Ride, close: boolean) {
+  function animate(m: Moment, s: Ride, close: boolean, casual: boolean, outside: boolean) {
+    lean = Math.max(0, Math.min(1, lean + m.dt * (outside ? 5 : -7)))
     remaining = Math.max(0, remaining - m.dt)
     duck = Math.max(0, Math.min(1, duck + m.dt * (duel.active === 2 ? 2.9 : -6.2)))
     buds(duel.active === 0, reaction === 0 ? remaining : 0)
     hands.count = close ? rearLimbs : limbs.blocks.length
+    cast.frame(close)
     frontRow.visible = !close
     const phase = mood(s)
-    for (let i = 0; i < (close ? 7 : rides.length); i++) rides[i](m, s, phase)
+    for (let i = 0; i < (close ? 7 : rides.length); i++) rides[i](m, s, phase, casual && i >= 7)
   }
   return { animate, heads, broken }
 }

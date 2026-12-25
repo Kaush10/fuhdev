@@ -1,3 +1,4 @@
+import { stations } from './route'
 import type { yell } from './game'
 
 // The two rows trade lines independently so quick taps can't bury a comeback.
@@ -28,6 +29,9 @@ export const lines = [
   ['FUH YOU DEV!', 'GOT IT IN 0.5!'],
 ]
 
+// Keep the usual banter indices stable. These lines only play as the doors open.
+const arrivals = stations.map(({ rider, line }) => lines[rider].push(line) - 1)
+
 // Rider and line for each new volume tier, then small talk that gets rowdier past 95 dB.
 const louder = [[0, 0], [4, 0], [1, 3], [3, 2], [5, 1], [6, 2], [2, 4]]
 const calm = [[1, 0], [6, 0], [4, 1], [3, 1], [5, 0], [1, 1]]
@@ -47,6 +51,9 @@ export function banter() {
   return {
     front,
     back,
+    arrive(stop: number) {
+      say(stations[stop].rider, arrivals[stop], 2.3, true)
+    },
     defend(move: number) {
       say(0, 3 + move, 3.5, true)
     },
