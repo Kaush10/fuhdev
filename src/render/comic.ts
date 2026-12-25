@@ -5,6 +5,8 @@ import type { Shot } from './bus'
 import { measure, write } from './glyphs'
 
 const ink = '#0a1029'
+const backRow = [2, 4, 5, 6]
+const frontRow = [7, 8]
 function card(text: string, fill: string) {
   const width = measure(text) + 12
   const c = canvas(width, 18)
@@ -49,23 +51,26 @@ export function comic(layer: HTMLCanvasElement, heads: Group[], speech: ReturnTy
     devX = 0,
     devY = 0,
     radius = 0
-  function draw(slot: typeof speech.front, camera: PerspectiveCamera, aisle: boolean, ahead: boolean) {
+  function draw(slot: typeof speech.front, camera: PerspectiveCamera, aisle: boolean, { ahead, rear }: Shot) {
     if (slot.time <= 0) return
     const { width: w, height: h } = layer
     const i = slot.rider
     const image = cards[i][slot.line]
     point.set(0, 0.58, 0).applyMatrix4(heads[i].matrixWorld).project(camera)
     if (point.z > 1 || point.z < 0 || Math.abs(point.x) > 1) return
+    if (!slot.pinned && point.y > 1 - (2 * (limit + 13)) / h) return
     const tip = Math.round(((1 + point.x) * w) / 2)
     const width = Math.min(image.width, w - inset - 2)
     const x = Math.min(w - width - 2, Math.max(inset, tip - (width >> 1)))
     let y = Math.round(((1 - point.y) * h) / 2) - 24
-    // A call from the near seats must leave room for the two faces behind them.
-    if (ahead && i >= 9) {
-      for (let kid = 7; kid <= 8; kid++) {
-        point.set(0, 0.58, 0).applyMatrix4(heads[kid].matrixWorld).project(camera)
+    // In either close-up, lift the bubble above the faces behind the speaker.
+    const row = rear ? backRow : ahead && i >= 9 ? frontRow : undefined
+    if (row) {
+      for (const rider of row) {
+        point.set(0, 0.58, 0).applyMatrix4(heads[rider].matrixWorld).project(camera)
         y = Math.min(y, Math.round(((1 - point.y) * h) / 2) - 24)
       }
+      if (y + 9 < limit) return
     }
     const acrossDev = x < devX + radius && x + width > devX - radius
     if (acrossDev) y = Math.min(y, devY - radius - 24)
@@ -74,7 +79,7 @@ export function comic(layer: HTMLCanvasElement, heads: Group[], speech: ReturnTy
     y = Math.max(y, limit)
     if (acrossDev && y + 22 > devY - radius) return
     if (x < right && x + width > left && Math.abs(y - top) < 24) return
-    if (y > h * 0.61 || (!slot.pinned && point.y > 1 - (2 * (limit + 13)) / h)) return
+    if (y > h * 0.61) return
     ctx.drawImage(image, x, y, width, image.height)
     const tail = Math.max(x + 10, Math.min(x + width - 10, tip))
     ctx.fillStyle = ink
@@ -89,7 +94,7 @@ export function comic(layer: HTMLCanvasElement, heads: Group[], speech: ReturnTy
     top = y
     dirty = true
   }
-  return (camera: PerspectiveCamera, { rear, ahead }: Shot, aisle: boolean) => {
+  return (camera: PerspectiveCamera, shot: Shot, aisle: boolean) => {
     if (dirty) ctx.clearRect(0, 0, layer.width, layer.height)
     dirty = false
     if (speech.back.time <= 0 && speech.front.time <= 0) return
@@ -99,7 +104,7 @@ export function comic(layer: HTMLCanvasElement, heads: Group[], speech: ReturnTy
     point.applyMatrix4(camera.projectionMatrix)
     devX = Math.round(((1 + point.x) * layer.width) / 2)
     devY = Math.round(((1 - point.y) * layer.height) / 2)
-    draw(speech.back, camera, aisle, ahead)
-    if (!rear) draw(speech.front, camera, aisle, ahead)
+    draw(speech.back, camera, aisle, shot)
+    if (!shot.rear) draw(speech.front, camera, aisle, shot)
   }
 }

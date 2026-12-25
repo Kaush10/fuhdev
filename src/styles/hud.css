@@ -635,6 +635,9 @@ footer button {
   pointer-events: none;
   animation: pop 0.94s ease-out forwards;
 }
+#stage:has(#burst .first) #comic {
+  visibility: hidden;
+}
 #burst .first {
   top: -20cqh !important;
   color: #fff;
@@ -972,6 +975,15 @@ footer button {
   }
   #stage > header {
     gap: 7px;
+  }
+  #toast,
+  #award {
+    padding-block: 4px;
+    font-size: 15px;
+  }
+  #echo {
+    font-size: 20px;
+    padding-block: 1px 9px;
   }
   #run small {
     font-size: 14px;

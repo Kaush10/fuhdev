@@ -290,10 +290,12 @@ const scenarios = {
     if (size === 'desktop') await r.press('Space')
     else await r.click('#answer')
     await r.see('#burst .first', 'FUH YOU DEV!')
+    assert.equal(await r.page.locator('#comic').isVisible(), false)
     await r.heard('crew0')
     await r.see('#yell')
     await r.wait(700)
     await r.shot('intro-handoff-' + size)
+    await r.page.locator('#comic').waitFor()
     const saved = await r.state()
     assert.equal(saved.intro, true)
   },
@@ -673,11 +675,12 @@ const scenarios = {
       await r.press('Escape')
       await r.gone('dialog')
       await r.page.evaluate(() => window.brawl())
-      await r.page.locator('#result').waitFor({ timeout: 150000 })
+      // A locator can poll more slowly than the guard itself. Watch the first visible frame.
+      await r.see('#result', '', 150000)
+      assert.equal(await r.page.locator('#result').evaluate((box) => box.inert), true)
       await r.page.evaluate(() => window.rest())
     }
     await Promise.all([laterRounds(), combo(), knockout(), fight()])
-    assert.equal(await r.page.locator('#result').evaluate((box) => box.inert), true)
     await r.wait(300)
     await r.shot('fight-result-' + size)
     assert.equal((await r.state()).fights, 1)
