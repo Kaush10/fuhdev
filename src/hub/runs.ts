@@ -30,7 +30,7 @@ export function runs(s: Ride, host: Host, redraw: () => void): Tab {
           met = s.stars[i] > 0
         return `<article class="ticket boss${met ? ' won' : ''}${now || met ? '' : ' shut'}" style="--route:${r.color}">
           <h3><i>${r.line.split(' ')[0]}</i>${b.name}</h3><p>${b.taunt}</p>
-          <ul><li class="stars">${stars(s.stars[i])}</li><li>75s</li><li>+${met ? 2 : bossCred(i)} Cred</li></ul>
+          <ul><li class="stars">${stars(s.stars[i])}</li><li>75s</li><li>+${now && !s.beaten ? bossCred(i) : 2} Cred</li></ul>
           ${now || met ? press('boss', i, now && !s.beaten ? (fareMet(s) ? 'Showdown' : 'Showdown early') : 'Rematch', 'class="buy"') : `<p class="fine">Ride the ${r.line} to meet them.</p>`}
         </article>`
       })

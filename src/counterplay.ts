@@ -71,7 +71,7 @@ export function counterplay(s: Ride, order = tactics.map((_, i) => i), rest = 16
         if (!yell) return
         // Extra taps on the same beat neither help nor hurt.
         if (!action.groove) duel.streak = 0
-        else if (action.groove !== lastBeat || !duel.streak) duel.streak++
+        else if (action.groove !== lastBeat) duel.streak = action.groove === lastBeat + 1 ? duel.streak + 1 : 1
         lastBeat = action.groove
         if (duel.streak < 3) return
       }

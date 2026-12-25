@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fresh, rates } from '../src/game'
-import { activeSlot, load, parse, readSlot, restore, save, saveKey, useSlot } from '../src/save'
+import { activeSlot, load, parse, readSlot, restore, save, saveKey, switchSlot, useSlot } from '../src/save'
 
 const fixture = (name: string) => readFileSync(new URL('fixtures/' + name, import.meta.url), 'utf8')
 const json = (name: string) => JSON.parse(fixture(name))
@@ -31,6 +31,9 @@ describe('older rides', () => {
     expect(state.clout).toBeGreaterThan(0)
     expect(rates(state).passive).toBeGreaterThan(0)
   })
+  it('rejects an unknown schema even when it has a legacy shape', () => {
+    expect(parse(JSON.stringify({ ...json('v7.json'), version: 99 }))).toBeUndefined()
+  })
   it('reads the v6 fixture', () => {
     const { state, valid } = load(fixture('v6.json'), 0)
     expect(valid).toBe(true)
@@ -44,10 +47,11 @@ describe('older rides', () => {
     const v3 = { ...drop(v4, 'lapTime', 'encore', 'pull', 'bass', 'glance'), version: 3 }
     const v2 = { ...drop(v3, 'mostGenerators'), version: 2 }
     const v1 = { ...drop(v2, 'version', 'echoes', 'bestEcho', 'sneaks', 'perks', 'levels', 'storm'), bought: v6.bought.slice(0, 35) }
-    for (const old of [v1, v2, v3, v4, v6]) {
+    for (const old of [v1, { ...v1, version: 1 }, v2, v3, v4, v6, json('v7.json')]) {
       const { state, valid } = load(JSON.stringify(old), 0)
       expect(valid).toBe(true)
-      expect(state).toMatchObject({ yells: 15, total: v6.total, version: 7 })
+      expect(state).toMatchObject({ yells: old.yells, total: old.total, version: 7 })
+      expect(parse(JSON.stringify(state))).toEqual(state)
     }
   })
   it('round-trips a 2.0 ride and pays at most eight hours offline', () => {
@@ -101,6 +105,19 @@ describe('save slots', () => {
     save(s)
     expect(parse(readSlot(0))!.yells).toBe(5)
     expect(restore().state.yells).toBe(9)
+  })
+  it('leaves the current ride selected when the slot pointer cannot be written', () => {
+    const data = storage()
+    const a = fresh(), b = fresh()
+    a.yells = 5
+    b.yells = 20
+    localStorage.setItem = (key, value) => {
+      if (key === 'fuhdev.slot') throw new Error('quota')
+      data.set(key, value)
+    }
+    expect(switchSlot(a, b, 1)).toBe(false)
+    expect(restore().state.yells).toBe(5)
+    expect(parse(readSlot(1))!.yells).toBe(20)
   })
   it('keeps playing when the browser refuses storage', () => {
     const refuse = () => {

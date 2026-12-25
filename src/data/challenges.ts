@@ -86,7 +86,8 @@ export function bossRules(route: number, mastery: number): Rules {
     name,
     brief: taunt,
     seconds: 75,
-    goal: Math.round((70 + 16 * route) * (1 + mastery / 2)),
+    // The clock stays at 75 seconds even on later laps.
+    goal: Math.round((70 + 16 * route) * (1 + Math.min(mastery, 2) / 2)),
     unit: 'composure',
     strikes: 3,
     tactics,
