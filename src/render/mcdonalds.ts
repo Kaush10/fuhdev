@@ -437,7 +437,7 @@ export function createArena(stage: Stage, s: Ride) {
     perfect: say('PERFECT GUARD!', '#6dffb0'),
     break: say('GUARD BREAK!', '#ff6a5a'),
     parried: say('AIRPODS PARRY!', '#d6f1ff'),
-    shrug: say('SHRUGGED IT OFF!', '#ff6a5a'),
+    shrug: say('NOPE!', '#ff6a5a'),
     clash: say('TOO LOUD!', '#ffe02f'),
   }
   // One at a time, over their heads: a long combo must not bury the fighters in its own words.

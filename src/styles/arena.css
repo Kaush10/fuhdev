@@ -653,6 +653,11 @@
   #result h2 {
     font-size: 44px;
   }
+  /* GENERATIONAL is a long word. */
+  #result dl {
+    grid-template-columns: 0.86fr 1fr;
+    column-gap: 18px;
+  }
 }
 @container (max-width: 375px) {
   #banner {
@@ -691,7 +696,6 @@
     letter-spacing: 0;
   }
   #result dl {
-    grid-template-columns: 0.86fr 1fr;
     gap: 3px 14px;
     margin-top: 10px;
   }
@@ -703,11 +707,16 @@
     letter-spacing: -0.02em;
   }
   #result .choices {
-    gap: 12px;
-    margin-top: 16px;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 14px;
+    margin-top: 18px;
   }
   #result .choices button {
-    padding-inline: 12px;
+    padding-inline: 9px;
+  }
+  #result .cap {
+    font-size: 24px;
   }
 }
 @container (max-height: 560px) and (min-width: 561px) {
