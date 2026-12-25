@@ -1,6 +1,107 @@
 import * as T from 'three'
 import { routes } from '../data/economy'
 import { box, canvas, group, panel, texture } from './blocks'
+import { spacing, stops, type Trip } from './route'
+
+const cream = 0xffdfac,
+  navy = 0x243550,
+  orange = 0xff6522,
+  bronze = 0x439a89
+
+function sign(parent: T.Group, words: string, x: number, y: number, z: number, width: number, bg: string) {
+  const c = canvas(160, 24)
+  c.fillStyle = bg
+  c.fillRect(0, 0, 160, 24)
+  c.fillStyle = '#fff4cf'
+  c.font = 'bold 18px monospace'
+  c.textAlign = 'center'
+  c.fillText(words, 80, 19, 155)
+  panel(parent, c, width, width * 0.15, x, y, z, true).rotation.y = Math.PI / 2
+}
+
+function facade(g: T.Group, z: number, w: number, h: number, color: number) {
+  box(g, color, -10, h / 2 - 1, z, 4, h, w)
+  box(g, navy, -10, h - 1, z, 4.4, 0.3, w + 0.16)
+  for (let row = 0; row < h - 1.6; row += 2)
+    for (let j = 1; j < w; j += 2) {
+      const pos = z - w / 2 + j
+      box(g, (j + row) % 3 ? 0x315173 : 0xffc450, -7.94, row, pos, 0.13, 1.29, 1.12, true)
+      box(g, cream, -7.86, row - 0.68, pos, 0.23, 0.12, 1.27)
+    }
+}
+
+function tree(g: T.Group, z: number) {
+  box(g, 0x593f3c, -5.4, 0.63, z, 0.25, 3.4, 0.25)
+  for (let j = 0; j < 3; j++)
+    box(g, [0x217363, 0x66a94d, 0xabc441][j], -5.4, 1.9 + j * 0.82, z, 2.5 - j * 0.46, 1.24, 2.75 - j * 0.47)
+}
+
+function landmark(scene: T.Scene, name: string, i: number) {
+  const district = group(scene)
+  const g = group(district, 0, 0, 10.4)
+  const color = [0xba4834, 0xba5842, 0x834440, 0xeaa25a, 0x706080, 0xb65e46, 0x668ba4, 0xbf5e36][i]
+  const h = [7, 6, 5, 7, 6, 10, 8, 7][i]
+  facade(g, 0, 13, h, color)
+  if (name === 'ILLINI UNION') {
+    for (let j = 0; j < 6; j++) box(g, 0x41567a, -10, 5.23 + j * 0.3, 0, 4.7 - j * 0.7, 0.31, 13.4 - j * 1.89)
+    box(g, cream, -10, 7.32, 0, 1.62, 1.87, 1.62)
+    box(g, navy, -9.14, 7.39, 0, 0.11, 1.17, 1.17)
+    box(g, cream, -9.05, 7.39, 0, 0.08, 0.92, 0.92)
+    box(g, navy, -8.97, 7.54, 0, 0.09, 0.37, 0.083)
+    box(g, navy, -8.98, 7.37, 0.14, 0.1, 0.083, 0.37)
+    box(g, navy, -10, 8.24, 0, 1.91, 0.23, 1.91)
+    box(g, cream, -10, 8.88, 0, 0.13, 1.26, 0.13)
+    for (let z = -5; z <= 5; z += 2) box(g, cream, -7.41, 1.43, z, 0.33, 4.8, 0.39)
+  } else if (name === 'ALMA MATER') {
+    box(g, 0xbe9975, -6, -0.15, 0, 2.5, 1.8, 4)
+    box(g, cream, -6, 0.8, 0, 2.65, 0.26, 4.36)
+    for (const side of [-1, 1]) {
+      box(g, bronze, -6.1, 2.11, side * 1.42, 0.73, 2.34, 0.75)
+      box(g, bronze, -6, 3.51, side * 1.42, 0.56, 0.62, 0.56)
+      box(g, bronze, -5.22, 3.32, side * 0.95, 1.2, 0.31, 1.5, false, 0, side * 0.3)
+    }
+    for (let j = 0; j < 6; j++) box(g, bronze, -5.82, 1 + j * 0.49, 0, 1.13, 0.55, 1.88 - j * 0.17)
+    box(g, bronze, -5.71, 4, 0, 0.76, 0.81, 0.76)
+    for (const side of [-1, 1]) {
+      box(g, 0x174b4c, -5.31, 4.04, side * 0.18, 0.11, 0.086, 0.104)
+      box(g, 0x68ba9e, -5.28, 3.93, 0, 0.21, 0.22, 0.12)
+      box(g, 0x23575d, -5.27, 2.04, side * 0.263, 0.1, 1.74, 0.098, false, 0, -side * 0.12)
+      box(g, 0x90c5a3, -5.1, 3.37, side * 1.69, 0.46, 0.37, 0.31)
+    }
+    box(g, 0x276b67, -5.71, 4.44, 0, 0.97, 0.25, 0.97)
+  } else if (name === 'TRANSIT PLAZA') {
+    for (const z of [-4, 0, 4]) {
+      box(g, navy, -6.6, 1.5, z, 0.21, 5, 0.21)
+      box(g, 0x1889c5, -6, 4, z, 3.67, 0.31, 3.9)
+      box(g, 0x8bfeff, -4.15, 4, z, 0.09, 0.19, 3.7, true)
+    }
+  } else if (name === 'ARC' || name === 'ISR') {
+    for (let j = -5; j <= 5; j += 2) {
+      box(g, name === 'ARC' ? 0x47a7c3 : cream, -7.73, h / 2 - 1, j, 0.32, h, 0.54)
+      if (name === 'ARC') box(g, orange, -7.46, 3, j, 0.18, 7.8, 0.22, false, 0, -0.25)
+    }
+  } else {
+    for (let j = -6; j <= 6; j++)
+      box(g, j % 2 ? cream : i === 3 ? 0x2db889 : orange, -7.43, 1.15, j, 1.64, 0.56, 0.98)
+    if (i === 0) {
+      box(g, navy, -4.1, 1.7, -4.7, 0.16, 5.4, 0.16)
+      sign(g, 'GREEN ST', -3.9, 4.16, -4.7, 3.72, '#08705c')
+      sign(g, 'WRIGHT ST', -3.9, 3.52, -4.7, 3.72, '#08705c')
+    }
+  }
+  sign(g, name, -7.31, Math.max(5.69, h - 1.32), 0, 8.3, i === 3 ? '#04705b' : '#132c5b')
+  // The shelter lines up with the front door when the bus kneels.
+  for (const z of [3.25, 6.75]) box(district, navy, -5.3, 0.94, z, 0.14, 3.88, 0.14)
+  box(district, 0x1152b3, -5.16, 2.81, 5, 2.21, 0.28, 4.52)
+  box(district, 0x5dfaff, -4, 2.69, 5, 0.12, 0.09, 4.43, true)
+  box(district, 0x214b8a, -5.31, -0.17, 5, 0.87, 0.26, 3.26)
+  box(district, navy, -3.51, 0.99, 2.19, 0.11, 3.98, 0.11)
+  sign(district, 'MTD • STOP', -3.4, 2.92, 2.19, 2.75, '#0755ab')
+  sign(district, name, -3.41, 2.46, 2.19, 2.75, '#112453')
+  tree(district, 0)
+  tree(district, 18.4)
+  return district
+}
 
 export function street(scene: T.Scene) {
   const hemi = new T.HemisphereLight(0xfff9f2, 0xc9cce8, 1.75)
@@ -8,70 +109,31 @@ export function street(scene: T.Scene) {
   sun.position.set(-4, 5, 3)
   const pool = new T.PointLight(0xffb44f, 12, 8)
   const glow = new T.PointLight(0xffb22a, 0, 8)
+  glow.position.set(0, 2.48, 1.4)
   scene.add(hemi, sun, pool, glow)
-  const background = new T.Color()
-  scene.background = background
-  scene.fog = new T.FogExp2(background, 0.028)
-  box(scene, 0x283552, 0, -1.48, 0, 28, 0.2, 70)
-  const lanes = [-1, 1].map((side) => {
-    const street = group(scene)
-    const blocks = Array.from({ length: 7 }, (_, i) => {
-      const block = group(street)
-      const brick = [0xb24b37, 0xd88954, 0x855260, 0xf5aa72][i % 4]
-      const ht = 3.65 + (i % 3) * 2
-      box(block, 0x6f7085, side * 6, -1.19, 0, 6.9, 0.45, 8)
-      box(block, brick, side * 10, ht * 0.5 - 1, 0, 3.2, ht, 7.76)
-      box(block, 0x4b394a, side * 10, ht - 1, 0, 3.37, 0.32, 7.93)
-      for (let y = 0; y < ht - 1.5; y += 2)
-        for (let z = -3; z <= 3; z += 2) {
-          box(block, (z + i + y) % 3 ? 0x344768 : 0xffc450, side * 8.36, y, z, 0.13, 1.32, 1.17, true)
-          box(block, 0x524458, side * 8.26, y + 0.07, z, 0.086, 0.063, 1.23)
-          box(block, 0xfdb781, side * 8.27, y - 0.69, z, 0.23, 0.123, 1.38)
-        }
-      box(block, i % 2 ? 0xca4237 : 0x208f95, side * 7.99, 1.04, 0, 1, 0.56, 7.82)
-      if (i === 3) {
-        for (let j = 0; j < 6; j++)
-          box(block, 0x405477, side * 9.95, 2.72 + j * 0.23, 0, 3.87 - j * 0.495, 0.26, 8.02 - j * 0.29)
-        box(block, 0xffe5ae, side * 9.77, 4.44, 0, 1.34, 1.4, 1.39)
-        box(block, 0x2d455f, side * 9.77, 5.26, 0, 1.62, 0.27, 1.62)
-        box(block, 0xe9c988, side * 9.77, 5.96, 0, 0.129, 1.39, 0.129)
-        for (let z = -3; z <= 3; z++) box(block, 0xffdba2, side * 7.53, 0.825, z, 0.216, 3.612, 0.225)
-      }
-      const name = canvas(144, 24)
-      name.fillStyle = i === 3 ? '#212d4f' : i % 2 ? '#ae422b' : '#105667'
-      name.fillRect(0, 0, 144, 24)
-      name.fillStyle = '#ffeec4'
-      name.font = 'bold 16px monospace'
-      name.textAlign = 'center'
-      name.fillText(
-        ['GREEN ST', 'SLICE • $2', 'ESPRESSO', 'ILLINI UNION', 'CAMPUS BOOKS', 'NOODLES', 'WRIGHT ST'][i],
-        72,
-        18,
-      )
-      panel(block, name, 5.45, 0.885, side * 7.376, 1.73, 0, true).rotation.y = (-side * Math.PI) / 2
-      box(block, 0x554040, side * 5, 0.63, -2, 0.23, 3.4, 0.25)
-      for (let j = 0; j < 3; j++)
-        box(
-          block,
-          [0x247665, 0x58a75b, 0x93bc42][j],
-          side * 5,
-          1.9 + j * 0.77,
-          -2 + j * 0.189,
-          1.94 - j * 0.3,
-          1.19,
-          2.25 - j * 0.3,
-        )
-      if (i % 3 === 1) {
-        for (const z of [0.5, 3.4]) box(block, 0x203461, side * 5, 0.53, z, 0.11, 3, 0.11)
-        box(block, 0x1259b2, side * 5.05, 2.05, 2, 1.89, 0.211, 3.6)
-        box(block, 0x2c4487, side * 5.08, -0.34, 2, 0.66, 0.2, 2.67)
-      }
-      box(block, 0x263a52, side * 4.1, 1.4, 0, 0.105, 4.93, 0.105)
-      box(block, 0xffda92, side * 4.1, 3.3, 0, 0.4, 0.62, 0.45, true)
-      box(block, 0x263a52, side * 4.1, 3.65, 0, 0.55, 0.11, 0.61)
-      return block
-    })
-    return blocks
+  const fog = new T.FogExp2(0, 0.027)
+  scene.fog = fog
+  const sky = canvas(256, 160)
+  const skyMap = texture(sky)
+  scene.background = skyMap
+  box(scene, 0x283552, 0, -1.48, 0, 28, 0.2, 80)
+  const curb = group(scene)
+  box(scene, 0x757a86, -6.55, -1.19, 0, 7.4, 0.45, 80)
+  box(curb, 0x757a86, 6.55, -1.19, 0, 7.4, 0.45, 80)
+  const districts = stops.map((name, i) => landmark(scene, name, i))
+  const shops = ['CAMPUS BOOKS', 'SLICE • $2', 'ESPRESSO', 'NOODLES']
+  const blocks = Array.from({ length: 6 }, (_, i) => {
+    const g = group(scene)
+    const side = i < 2 ? -1 : 1
+    if (side === 1) g.rotation.y = Math.PI
+    for (const offset of [-5, 5]) {
+      facade(g, offset, 9.75, 4.1 + ((i + offset + 5) % 3) * 1.25, offset < 0 ? 0xe58f53 : 0x985369)
+      tree(g, offset + 3)
+      box(g, navy, -4.3, 1.35, offset - 2, 0.1, 4.69, 0.1)
+      box(g, 0xffda92, -4.3, 3.6, offset - 2, 0.47, 0.57, 0.47, true)
+    }
+    sign(g, shops[i % 4], -7.8, 1.91, 5, 5.8, i % 2 ? '#b02e38' : '#12556b')
+    return g
   })
   const rain = group(scene)
   const drops = canvas(256, 96)
@@ -103,29 +165,69 @@ export function street(scene: T.Scene) {
     const x = Math.sin(j * 4.56) * 6.4
     box(gold, 0xffec78, x, Math.cos(j * 4.41) * 2.3 + 2, -7.2 - (j % 7), 0.123, 0.175, 0.112, true, j * 0.786)
   }
-  return (t: number, route: number, level: number, hit: number, cut: boolean) => {
+  let line = -1
+  return (t: number, route: number, level: number, hit: number, cut: boolean, close: boolean, trip: Trip) => {
     const r = routes[route]
-    gold.visible = route === 4
+    if (line !== route) {
+      line = route
+      fog.color.set(r.sky)
+      sun.color.set(r.light)
+      sun.intensity = 1.56 - r.night * 0.67
+      hemi.color.set([0xfffaff, 0xd6d5ff, 0xe7f5ff, 0xa9c2ff, 0xfff4cf][route])
+      pool.color.set([0xffb44f, 0x48ffe3, 0xffe48f, 0x589aff, 0xffdf33][route])
+      pool.intensity = route === 3 ? 16 : 11
+      const gradient = sky.createLinearGradient(0, 0, 0, 106)
+      gradient.addColorStop(0, ['#ac5580', '#291e75', '#325487', '#0c143d', '#602681'][route])
+      gradient.addColorStop(1, '#' + fog.color.getHexString())
+      sky.fillStyle = gradient
+      sky.fillRect(0, 0, 256, 160)
+      sky.fillStyle = ['#ffeb93', '#ff9bce', '#ffebb9', '#bac9ff', '#fff984'][route]
+      sky.beginPath()
+      sky.arc(200, 37, route === 3 ? 5 : 12, 0, Math.PI * 2)
+      sky.fill()
+      sky.globalAlpha = 0.51
+      for (let j = 0; j < 39; j++) {
+        const x = (j * 43) % 256,
+          y = (j * 61) % 64
+        if (route === 3) sky.fillRect(x, y, 1, 1)
+        else if (j % 4 === 0) {
+          sky.fillRect(x, y, 27, 1)
+          sky.fillRect(x + 7, y - 2, 11, 2)
+          sky.fillRect(x + 11, y - 3, 5, 1)
+        }
+      }
+      sky.fillStyle = '#302954'
+      for (let j = 0; j < 34; j++) {
+        const y = 76 - ((j * 13) % 19)
+        sky.fillRect(j * 8, y, 8, 98 - y)
+        sky.fillRect(j * 8 + 2, y - 2, 3, 3)
+      }
+      sky.globalAlpha = 1
+      skyMap.needsUpdate = true
+      gold.visible = route === 4
+      rain.visible = route === 3
+    }
+    curb.visible = !cut
+    const d = trip.distance
     gold.position.y = Math.sin(t * 2) * 0.71
-    background.set(r.sky)
-    scene.fog!.color.set(r.sky)
-    sun.color.set(r.light)
-    sun.intensity = 1.56 - r.night * 0.67
-    hemi.color.set(route === 3 ? 0xa9c2ff : 0xfffaff)
     hemi.intensity = 2.08 - r.night * 0.28 + (level >= 3 ? hit * Math.sin(t * 42) * 0.57 : 0)
-    pool.position.set(-2.63, 2.96, 8 - ((t * 5) % 16))
-    pool.intensity = route === 3 ? 16 : 11
-    glow.position.set(0, 2.48, 1.4)
+    pool.position.set(-2.63, 2.96, 8 - (d % 16))
     glow.intensity = (level > 2 ? 6 + hit * 13 : 0) + (route === 4 ? 5 : 0)
-    lanes.forEach((blocks, lane) =>
-      blocks.forEach((block, i) => {
-        block.visible = !cut || lane === 0
-        block.position.z = 22 - ((t * 5 + i * 8 + lane * 4) % 56)
-      }),
-    )
-    rain.visible = route === 3
+    const length = spacing * stops.length
+    for (let i = 0; i < districts.length; i++) {
+      const g = districts[i]
+      const z = ((spacing * (i + 1) - (d % length) + length * 1.5) % length) - length / 2
+      g.visible = z > (cut ? -36 : -49) && z < (close ? 4 : 22)
+      if (g.visible) g.position.z = z
+    }
+    for (let i = 0; i < blocks.length; i++) {
+      const g = blocks[i]
+      const z = i < 2 ? 30 - ((d + i * 40) % 80) : 30 - ((d + i * 20) % 80)
+      g.visible = (!cut || i < 2) && z > (cut ? -27 : -41) && z < (close ? 10 : 28)
+      if (g.visible) g.position.z = z
+    }
     if (rain.visible) streaks.offset.set(t * 0.123, t * 0.794)
     traffic.visible = route === 2 && !cut
-    traffic.position.z = ((t * 1.7) % 8) - 4
+    if (traffic.visible) traffic.position.z = ((t * 6.7 - d) % 8) - 4
   }
 }

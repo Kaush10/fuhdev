@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { chromium, webkit } from 'playwright'
 import { preview } from 'vite'
 
-const directory = '/tmp/fuhdev-v2-qa'
+const directory = '/tmp/fuhdev-v3-qa'
 await mkdir(directory, { recursive: true })
 const previewServer = await preview({ preview: { host: '127.0.0.1', port: 0 } })
 const url = previewServer.resolvedUrls.local[0]
@@ -40,15 +40,24 @@ async function ride(engine) {
           const samples = []
           function step(now) {
             samples.push(now)
-            if (samples.length < 241) return requestAnimationFrame(step)
+            if (samples.length < 361) return requestAnimationFrame(step)
+            // Use all contiguous 240-interval spans to avoid depending on the jitter of two timestamps.
+            // Check every individual gap too, including the edges of the measurement.
+            const spans = samples
+              .slice(240)
+              .map((t, i) => t - samples[i])
+              .sort((a, b) => a - b)
             const times = samples
               .slice(1)
               .map((t, i) => t - samples[i])
               .sort((a, b) => a - b)
             resolve({
-              fps: 240000 / (now - samples[0]),
-              medianMs: +times[120].toFixed(2),
-              p95Ms: +times[228].toFixed(2),
+              fps: 240000 / spans[60],
+              elapsedMs: spans[60],
+              rangeMs: [spans[0], spans.at(-1)],
+              medianMs: +times[180].toFixed(2),
+              p95Ms: +times[342].toFixed(2),
+              maxMs: times.at(-1),
             })
           }
           requestAnimationFrame(step)
@@ -60,6 +69,23 @@ async function ride(engine) {
   const shot = async (label) => {
     await checkGL()
     await page.evaluate(() => document.fonts.ready)
+    const overlap = await page.evaluate(() => {
+      const boxes = [
+        ...document.querySelectorAll(
+          '#line,#sound,.plate,#view,#quality,#shop,#yell,#hop,#echo,#lungs,#award,#toast,#prize',
+        ),
+      ]
+        .map((node) => ({ id: node.id, rect: node.getBoundingClientRect() }))
+        .filter((b) => b.rect.width)
+      for (const { id, rect: a } of boxes) {
+        if (a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight) return id + ' clipped'
+        for (const { id: other, rect: b } of boxes) {
+          if (id !== other && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)
+            return id + ' overlaps ' + other
+        }
+      }
+    })
+    assert.equal(overlap, undefined, label + ' ' + overlap)
     await page.screenshot({ path: directory + '/' + name + '-' + label + '@2x.png', timeout: 12000 })
   }
   const click = (selector) => page.locator(selector).click()
@@ -92,9 +118,19 @@ async function ride(engine) {
     await shot('dev-cam-7-cast')
     await press('3')
     await benchmark('cutaway')
+    await shot('cutaway')
     await seed({ route: 3, owned: [4, 4, 3, 2, 1, 0, 0, 0, 0, 0] })
     await benchmark('nightRain')
     await shot('night-rain')
+    // Observe decoded one-shots after the frame benchmarks without changing playback.
+    await page.addInitScript(() => {
+      const start = AudioBufferSourceNode.prototype.start
+      window.cues = []
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        if (!this.loop) window.cues.push([this.buffer.duration, this.playbackRate.value])
+        return start.apply(this, args)
+      }
+    })
     await seed({})
     await click('#mix')
     await page.getByLabel('SFX volume').press('ArrowLeft')
@@ -118,6 +154,13 @@ async function ride(engine) {
       await press('Space')
       assert.match(await page.locator('#burst b').last().innerText(), new RegExp(factor + '× ECHO!'))
     }
+    await page.waitForTimeout(420)
+    await shot('echo-return')
+    const pitches = await page.evaluate(() =>
+      window.cues.filter(([duration]) => duration < 0.7).map(([, rate]) => rate),
+    )
+    assert.equal(pitches.length, 3)
+    assert.ok(pitches[0] < pitches[1] && pitches[1] < pitches[2])
     await click('[data-audio=mute]')
     await click('#quality')
     assert.match(await page.locator('#quality').innerText(), /720p/)
@@ -172,13 +215,75 @@ async function ride(engine) {
     await page.setViewportSize(phone)
     await page.waitForTimeout(320)
     await shot('mobile-portrait')
+    const yell = await page.locator('#yell').boundingBox()
+    await page.mouse.move(yell.x + 50, yell.y + 20)
+    await page.mouse.down()
+    await page.waitForTimeout(450)
+    await shot('mobile-inhale')
+    await page.waitForFunction(() => document.querySelector('#lungs span').textContent === 'RELEASE!')
+    await page.mouse.up()
+    assert.match(await page.locator('#burst').innerText(), /MEGA ECHO/)
+    await page.waitForTimeout(100)
+    await shot('mobile-overcharge')
+    await page.waitForTimeout(2200)
     await click('#shop')
     await page.waitForTimeout(230)
     await shot('mobile-shop')
+    await click('nav button:nth-child(4)')
+    await shot('mobile-stats')
     await page.reload()
     await page.waitForTimeout(350)
     await shot('mobile-title')
     await page.setViewportSize(desktop)
+    await seed({ route: 1, owned: [0, 0, 0, 0, 0, 0, 1, 0, 0, 0] })
+    await press('3')
+    await page.locator('#stop.boarding-now').waitFor({ timeout: 12000 })
+    assert.match(await page.locator('#stop').innerText(), /GREEN & WRIGHT/)
+    await page.waitForTimeout(420)
+    await shot('teal-boarding')
+    await page.locator('#stop').filter({ hasText: 'ILLINI UNION' }).waitFor()
+    await press('1')
+    await page.waitForTimeout(300)
+    await shot('teal-chorus')
+    // MP3 decoding retains up to two extra frames of encoder padding in WebKit.
+    const sounds = await page.evaluate(() => window.cues.map(([duration]) => duration).filter(n => n > 1))
+    assert.equal(sounds.length, 3)
+    for (const [i, seconds] of [1.1, 1.5, 3].entries()) assert.ok(Math.abs(sounds[i] - seconds) < 0.08)
+    await seed({ route: 2 })
+    await press('3')
+    await page.waitForTimeout(300)
+    await shot('gold-twilight')
+    await seed({ route: 4, owned: [0, 0, 0, 0, 0, 0, 1, 0, 0, 1] })
+    await page.waitForTimeout(300)
+    await shot('yellow-express')
+    await press('3')
+    await page.waitForTimeout(310)
+    await shot('flashmob')
+    await click('#shop')
+    await click('nav button:nth-child(4)')
+    assert.match(await page.locator('.hype').innerText(), /Bus Hype/)
+    await shot('hype')
+    await click('#export')
+    const field = page.getByLabel('Save string')
+    const exported = await field.inputValue()
+    assert.equal(JSON.parse(exported).version, 3)
+    await click('#confirm')
+    await seed({ aura: 22 })
+    await click('#shop')
+    await click('nav button:nth-child(4)')
+    await click('#import')
+    await field.fill('broken')
+    await click('#confirm')
+    assert.match(await page.locator('dialog strong').innerText(), /unchanged/)
+    await click('#confirm')
+    assert.equal((await state()).aura, 22)
+    await click('#import')
+    await field.fill(exported)
+    await click('#confirm')
+    await click('#confirm')
+    await page.locator('#hop').waitFor()
+    assert.equal((await state()).route, 4)
+    assert.equal((await state()).owned[9], 1)
     // Advance only the long waits between events. All performance samples use the real display clock.
     await page.clock.install()
     await seed({ aura: 1000 })
@@ -207,9 +312,12 @@ async function ride(engine) {
     assert.match(await page.locator('#items').innerText(), /Sneak jackpots/)
     await checkGL()
     console.log(name, 'errors', errors.length)
-    await writeFile(directory + '/' + name + '.json', JSON.stringify({ results, errors: errors.length }, null, 2))
+    await writeFile(
+      directory + '/' + name + '.json',
+      JSON.stringify({ results, errors: errors.length }, null, 2),
+    )
     assert.equal(errors.length, 0)
-    return Object.values(results).every((sample) => sample.fps >= 60)
+    return Object.values(results).every((sample) => sample.fps >= 60 && sample.maxMs < 25)
   } finally {
     await browser.close()
   }
@@ -217,7 +325,7 @@ async function ride(engine) {
 try {
   for (const engine of [chromium, webkit]) {
     if (!(await ride(engine))) {
-      console.error(engine.name() + ' below 60 FPS')
+      console.error(engine.name() + ' below 60 FPS or missed a frame')
       process.exitCode = 1
     }
   }

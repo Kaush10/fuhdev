@@ -9,10 +9,13 @@
   </head>
   <body class="boarding">
     <main id="stage">
-      <canvas id="bus" aria-label="Moving MTD bus. Tap to yell, or hold and release for a mega echo."></canvas>
+      <canvas
+        id="bus"
+        aria-label="Moving MTD bus. Tap to yell, or hold and release for a mega echo."
+      ></canvas>
       <div id="shade"></div>
       <header>
-        <div id="line"><img src="./bus.svg" alt="" /><span id="route"></span></div>
+        <div id="line"><img src="./bus.svg" alt="" /><span id="route"></span><span id="stop"></span></div>
         <div id="sound">
           <button id="mix" aria-label="Volume controls" aria-expanded="false"><i></i></button>
           <div id="levels" hidden>
@@ -65,16 +68,20 @@
           </div>
           <div id="action">
             <button id="yell" class="gold">Yell “Fuh You Dev!”</button>
-            <div id="hint"><b>SPACE</b> or tap • hold for mega echo</div>
+            <div id="hint"><b>SPACE</b> or tap • hold to overcharge</div>
           </div>
           <button id="shop"><i></i> Shop <em></em></button>
         </footer>
       </section>
-      <div id="toast" hidden role="status"></div>
+      <div id="notices">
+        <div id="award" role="status" hidden></div>
+        <div id="toast" hidden role="status"></div>
+      </div>
     </main>
     <aside hidden>
       <div id="bar">
-        <i class="bolt"></i><strong></strong><span>Aura</span><button id="close" aria-label="Close shop">✕</button>
+        <i class="bolt"></i><strong></strong><span>Aura</span
+        ><button id="close" aria-label="Close shop">✕</button>
       </div>
       <nav><button>Shop</button><button>Upgrades</button><button>Routes</button><button>Stats</button></nav>
       <div id="items"></div>
@@ -83,6 +90,7 @@
       <div id="dialog-title"></div>
       <strong></strong>
       <p></p>
+      <textarea hidden aria-label="Save string" spellcheck="false" rows="4"></textarea>
       <button id="confirm" class="gold"></button>
       <button id="cancel">Stay on this bus</button>
     </dialog>

@@ -1,9 +1,9 @@
 import { routes } from './data/economy'
-import { advance, fresh, saveKey, type Ride } from './game'
+import { advance, fresh, recordGear, saveKey, type Ride } from './game'
 
 export function load(raw: string | null, now: number) {
   const blank = fresh()
-  const empty = { state: blank, offline: 0, seconds: 0 }
+  const empty = { state: blank, offline: 0, seconds: 0, valid: false }
   if (!raw) return empty
   let s: Ride
   try {
@@ -11,13 +11,33 @@ export function load(raw: string | null, now: number) {
   } catch {
     return empty
   }
-  if (s && s.version === undefined && Array.isArray(s.bought) && s.bought.length === 35) {
+  if (
+    s &&
+    (s.version === undefined || s.version === 1) &&
+    Array.isArray(s.bought) &&
+    s.bought.length === 35
+  ) {
     // v1 used the same storage key. Keep the purchase indices and any running dB boost.
-    s = { ...blank, ...s, bought: s.bought.concat(blank.bought.slice(35)) }
+    s = {
+      ...s,
+      echoes: 0,
+      bestEcho: 0,
+      sneaks: 0,
+      perks: blank.perks,
+      levels: blank.levels,
+      storm: 0,
+      version: 3,
+      mostGenerators: 0,
+      bought: s.bought.concat(blank.bought.slice(35)),
+    }
+  } else if (s?.version === 2) {
+    s.version = 3
+    s.mostGenerators = 0
   }
   if (
     !s ||
-    s.version !== 2 ||
+    s.version !== 3 ||
+    Object.keys(s).length !== Object.keys(blank).length ||
     !Object.entries(blank).every(([k, value]) => {
       const field = s[k as keyof Ride]
       if (Array.isArray(value)) {
@@ -44,10 +64,11 @@ export function load(raw: string | null, now: number) {
     ![320, 480, 720].includes(s.resolution)
   )
     return empty
+  recordGear(s)
   const seconds = Math.min(8 * 3600, Math.max(0, (now - s.saved) / 1000))
   const before = s.aura
   advance(s, seconds)
-  return { state: s, offline: s.aura - before, seconds }
+  return { state: s, offline: s.aura - before, seconds, valid: true }
 }
 export function restore() {
   try {

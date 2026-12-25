@@ -66,7 +66,16 @@ export function weld(child: T.Group) {
 
 export function movingBlocks() {
   const blocks: { parent: T.Group; color: T.Color; local: T.Matrix4 }[] = []
-  function add(parent: T.Group, color: number, x: number, y: number, z: number, w: number, h: number, d: number) {
+  function add(
+    parent: T.Group,
+    color: number,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+  ) {
     blocks.push({
       parent,
       color: new T.Color(color),
@@ -84,13 +93,15 @@ export function movingBlocks() {
     const matrix = new T.Matrix4()
     // The scene updates world transforms just before this callback.
     scene.onBeforeRender = () => {
-      blocks.forEach(({ parent, local }, i) =>
-        mesh.setMatrixAt(i, matrix.multiplyMatrices(parent.matrixWorld, local)),
-      )
+      for (let i = 0; i < mesh.count; i++) {
+        const { parent, local } = blocks[i]
+        mesh.setMatrixAt(i, matrix.multiplyMatrices(parent.matrixWorld, local))
+      }
       mesh.instanceMatrix.needsUpdate = true
     }
+    return mesh
   }
-  return { add, mount }
+  return { add, mount, blocks }
 }
 
 export function bake() {

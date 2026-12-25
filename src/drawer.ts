@@ -1,13 +1,17 @@
+import { achievements, hypePercent } from './data/achievements'
+import { load, save } from './save'
 import { branches, fmt, gear, routes, shelf } from './data/economy'
 import { buy, clout, cost, gearOutput, ready, stamp, transfer, unlocked, type Ride } from './game'
 
-export const el = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
+export const el = <T extends HTMLElement = HTMLElement>(selector: string) =>
+  document.querySelector<T>(selector)!
 export function label(selector: string, value: string) {
   const node = el(selector)
   if (node.textContent !== value) node.textContent = value
 }
 export function modal(title: string, value: string, message: string, label: string, onAccept?: () => void) {
   const dialog = el<HTMLDialogElement>('dialog')
+  el('dialog textarea').hidden = true
   el('#dialog-title').textContent = title
   el('dialog strong').textContent = value
   el('dialog p').textContent = message
@@ -84,7 +88,12 @@ export function drawer(s: Ride, purchase: (reset: boolean) => void) {
           )
           .join('')
     } else {
+      const percent = hypePercent(s)
       items.innerHTML =
+        `<div class="saves"><button id="export">Export save</button><button id="import">Import save</button></div>
+        <div class="hype"><strong>Bus Hype +${percent}%</strong> ${percent / 4} / ${achievements.length}
+        <div class="meter"><div style="width:${(100 * percent) / (4 * achievements.length)}%"></div></div>
+        Each achievement adds 4% Aura forever.</div>` +
         row('Transit Clout', clout(s) + '×') +
         row('Lifetime Aura', fmt(s.total)) +
         row('Peak volume', s.peak + ' dB') +
@@ -96,19 +105,7 @@ export function drawer(s: Ride, purchase: (reset: boolean) => void) {
         row('Crash outs', fmt(s.crashes)) +
         row('Golden events', fmt(s.gold)) +
         '<h3>Achievements</h3>' +
-        [
-          ['Library voice', s.yells > 0, 'Yell once'],
-          ['Deep breath', s.megas > 0, 'Land a mega'],
-          ['Read receipts off', s.crashes > 0, 'Break composure'],
-          ['Public nuisance', s.peak >= 90, 'Reach 90 dB'],
-          ['Bus is levitating', s.peak >= 150, 'Reach 150 dB'],
-          ['Glass half full', s.bestEcho === 5, 'Chain a 5× echo'],
-          ['Wasn’t me', s.sneaks > 0, 'Act casual'],
-          ['Next stop, space', s.peak >= 180, 'Reach 180 dB'],
-          ['Frequent rider', s.route === 4, 'Ride all 5 lines'],
-        ]
-          .map(([name, done, goal]) => row(String(name), done ? '✓' : String(goal)))
-          .join('')
+        achievements.map(({ name, earned, goal }) => row(name, earned(s) ? '✓ +4%' : goal)).join('')
     }
     items.scrollTop = scroll
     refresh()
@@ -143,6 +140,53 @@ export function drawer(s: Ride, purchase: (reset: boolean) => void) {
   items.onclick = (e) => {
     const item = (e.target as Element).closest('button')
     if (!item) return
+    if (item.id === 'export' || item.id === 'import') {
+      const field = el<HTMLTextAreaElement>('dialog textarea')
+      const exporting = item.id === 'export'
+      if (exporting) {
+        modal('Export save', routes[s.route].line, 'Copy this string to continue on another device.', 'Done')
+        field.value = JSON.stringify({ ...s, saved: Date.now() })
+      } else {
+        modal(
+          'Import save',
+          'Paste your save',
+          'Review the ride before replacing this one.',
+          'Review',
+          () => {
+            const { valid, state } = load(field.value, Date.now())
+            if (!valid) {
+              modal('Invalid save', 'Ride unchanged', 'Check that you pasted the entire save string.', 'OK')
+              return
+            }
+            modal(
+              'Replace this ride?',
+              routes[state.route].line,
+              fmt(state.aura) + ' Aura including offline earnings. Your current ride will be overwritten.',
+              'Import',
+              () => {
+                if (!save(state)) {
+                  modal(
+                    'Storage unavailable',
+                    'Ride unchanged',
+                    'Enable browser storage to import a save.',
+                    'OK',
+                  )
+                  return
+                }
+                // The pagehide handler also saves the active ride.
+                Object.assign(s, state)
+                location.reload()
+              },
+            )
+          },
+        )
+      }
+      field.hidden = false
+      field.readOnly = exporting
+      field.focus()
+      if (exporting) field.select()
+      return
+    }
     if (item.dataset.choice) {
       const line = Number(item.dataset.line),
         choice = Number(item.dataset.choice)
@@ -164,7 +208,9 @@ export function drawer(s: Ride, purchase: (reset: boolean) => void) {
       modal(
         'Transfer bus',
         routes[i].line,
-        'Reset this ride’s Aura, gear and upgrades. Keep your stats and earn ' + 4 ** i + '× Aura permanently.',
+        'Reset this ride’s Aura, gear and upgrades. Keep your stats and earn ' +
+          4 ** i +
+          '× Aura permanently.',
         'Transfer',
         () => {
           transfer(s)
