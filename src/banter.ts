@@ -1,5 +1,5 @@
 import { stations } from './route'
-import type { yell } from './game'
+import type { Yell } from './game'
 
 // The two rows trade lines independently so quick taps can't bury a comeback.
 export const lines = [
@@ -16,6 +16,11 @@ export const lines = [
     'I AM A SEAT.',
     'I PAY TUITION FOR THIS.',
     "I'M TRANSFERRING TO PURDUE!",
+    'GUYS. COVER ME.',
+    'WOW. NICE TREES.',
+    "DON'T Y'ALL HAVE HOMEWORK?",
+    "SHOULDN'T YOU BE AT SCHOOL?",
+    "I'M TELLING THE DRIVER.",
   ],
   ["HE'S FAKE TEXTING!", 'BRO. LOOK UP.', "SCREEN'S OFF!!", 'DO IT AGAIN!!', "HE'S CRACKING!"],
   ['MY KNEES!!', "I CAN'T BREATHE!", 'ANC SHATTERED!', 'WE STILL SEE YOU!', "I'M ON THE FLOOR!!"],
@@ -23,7 +28,7 @@ export const lines = [
   ["WE'RE ON THE 22 BRO...", 'WRONG BUS?', 'WE LIVE HERE NOW.'],
   ['THAT ECHO THO.', 'THE GLASS MOVED!'],
   ['HE BLINKED!', 'SEND THE CLIP!', 'MY EARS QUIT.'],
-  ['FUH YOU DEV!', 'OHHH!!', 'WHAT MODE?!', 'HI MRS. DEV!', 'FOUND YOU!'],
+  ['FUH YOU DEV!', 'OHHH!!', 'WHAT MODE?!', 'HI MRS. DEV!', 'FOUND YOU!', 'EXCUSE US!', 'WAKEY WAKEY!', 'HOMEWORK IS DONE!'],
   ['FUH YOU DEV!', 'RUN IT BACK!'],
   ['FUH YOU DEV!', 'AGAIN!!'],
   ['FUH YOU DEV!', 'GOT IT IN 0.5!'],
@@ -33,10 +38,14 @@ export const lines = [
 const arrivals = stations.map(({ rider, line }) => lines[rider].push(line) - 1)
 
 // Rider and line for each new volume tier, then small talk that gets rowdier past 95 dB.
-const louder = [[0, 0], [4, 0], [1, 3], [3, 2], [5, 1], [6, 2], [2, 4]]
+const louder = [[0, 0], [4, 0], [1, 3], [3, 2], [5, 1], [6, 2], [2, 4], [4, 1], [3, 0], [1, 2], [6, 1], [2, 0]]
 const calm = [[1, 0], [6, 0], [4, 1], [3, 1], [5, 0], [1, 1]]
 const rowdy = [[1, 4], [2, 1], [3, 0], [4, 2], [6, 1], [2, 4]]
 const comebacks = [0, 1, 2, 10, 11]
+// What Dev says as each defense goes up, and who gloats when it comes down.
+const excuses = [3, 4, 5, 12, 13]
+const homework = 14
+const gloats = [[2, 2], [1, 2], [2, 3], [1, 4], [4, 0], [1, 1]]
 
 export function banter() {
   const front = { rider: 7, line: 0, time: 0, pinned: false }
@@ -54,11 +63,15 @@ export function banter() {
     arrive(stop: number) {
       say(stations[stop].rider, arrivals[stop], 2.3, true)
     },
-    defend(move: number) {
-      say(0, 3 + move, 3.5, true)
+    // Clapbacks cycle, so the bubble always matches the clip being played.
+    defend(move: number, clapback = 0) {
+      say(0, excuses[move] ?? homework + clapback, 3.5, true)
+    },
+    hush() {
+      back.time = front.time = 0
     },
     breakMove(move: number) {
-      say(move === 1 ? 1 : 2, move === 2 ? 3 : 2, 2.3, true)
+      say(gloats[move][0], gloats[move][1], 2.3, true)
       front.rider = 7
       front.line = 2 + move
       front.time = 1.3
@@ -71,7 +84,7 @@ export function banter() {
     mood(stage: number) {
       if (!busy()) say(0, 5 + stage, 2.1, true)
     },
-    call(result: ReturnType<typeof yell>) {
+    call(result: Yell) {
       const lead = front.time < 0.62 ? turn++ % 4 : undefined
       if (lead !== undefined) {
         front.rider = 7 + lead
