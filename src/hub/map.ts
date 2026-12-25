@@ -1,7 +1,7 @@
 import { bosses } from '../data/challenges'
 import { acts, finale, fmt, pass, routes, type Weather } from '../data/economy'
 import { hasLap, laps } from '../data/mastery'
-import { cloutFor, fareMet, finaleOpen, lastLine, passCost, punch, ready, crown, type Ride } from '../game'
+import { cloutFor, fareMet, finaleOpen, lastLine, lineBonus, passCost, punch, ready, crown, type Ride } from '../game'
 import { el, label, modal } from '../ui/dom'
 import { height, nearest, paintMap, width } from './atlas'
 import { press, price, segment, type Host, type Tab } from '.'
@@ -38,7 +38,7 @@ export function map(s: Ride, host: Host, redraw: () => void): Tab {
     const next = i === lastLine ? finale.name : routes[i + 1].line
     return `<section class="card line-card" style="--route:${r.color}">
       <header><strong>${r.line.split(' ')[0]}</strong><h3>${r.line.slice(r.line.indexOf(' ') + 1)}</h3><p>${acts[r.act].split(' • ')[0]} • ${r.name} • ${air[r.weather]}</p></header>
-      <dl class="facts"><div><dt>Mastery</dt><dd class="stars">${stars(s.stars[i])}</dd></div><div><dt>Boss</dt><dd>${bosses[i].name}</dd></div><div><dt>Pays</dt><dd>${fmt(2 ** i * 2 ** s.mastery)}× Aura</dd></div><div><dt>Status</dt><dd>${status(i)}</dd></div></dl>
+      <dl class="facts"><div><dt>Mastery</dt><dd class="stars">${stars(s.stars[i])}</dd></div><div><dt>Boss</dt><dd>${bosses[i].name}</dd></div><div><dt>Pays</dt><dd>${fmt(lineBonus(s, i))}× Aura</dd></div><div><dt>Status</dt><dd>${status(i)}</dd></div></dl>
       <div class="fare"><span>Fare to ${next}</span><b class="earned">${fmt(riding ? s.earned : i < s.route ? r.fare : 0)} / ${fmt(r.fare)}</b><i class="meter"><i style="width:${part * 100}%"></i></i></div>
       ${riding ? `<div class="choices">${press('boss', i, s.beaten ? 'Boss rematch' : 'Boss showdown', 'class="buy"')}${i < lastLine ? press('transfer', i, `Transfer ${price('clout', cloutFor(s.earned))}`, `class="buy" ${ready(s) ? '' : 'disabled'}`) : ''}</div>
       <p class="note">${i === lastLine ? 'Pay the fare and beat the boss to reach the final stop.' : `Transferring clears Aura, gear and upgrades. You keep Cred, crew, lab, relics and stamps, and the driver prints ${fmt(cloutFor(s.earned))} Clout.`}</p>` : i < s.route || s.mastery ? press('boss', i, 'Boss rematch', `class="buy" ${s.stars[i] ? '' : 'disabled'}`) : ''}

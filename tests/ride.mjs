@@ -267,7 +267,7 @@ const starter = [6, 6, 5, 4, 3, 2, 1]
 
 // Each runs in its own browser tab. A second argument means one tab per variant.
 const everySize = Object.keys(sizes)
-const variants = { intro: everySize, hub: everySize, driver: everySize, sparring: everySize, cameras: everySize, lab: everySize, arcade: ['hard', 'boss', 'endless'] }
+const variants = { intro: everySize, lines: everySize, hub: everySize, driver: everySize, sparring: everySize, cameras: everySize, lab: everySize, reduced: everySize, arcade: ['hard', 'boss', 'endless'] }
 const scenarios = {
   async intro(r, size) {
     await r.size(size)
@@ -371,14 +371,23 @@ const scenarios = {
     await r.shot('encore')
   },
 
-  async lines(r) {
+  async lines(r, size) {
+    await r.size(size)
     for (let route = 0; route < 10; route++) {
-      await r.seed({ owned: starter, route, lapTime: 9 + route * 11, peak: 200 })
+      await r.seed({ owned: starter, route, lapTime: 8.8 + route * 12, peak: 200 })
       await r.wait(1300)
-      await r.shot('line-' + route + '-aisle')
+      await r.shot(`line-${route}-aisle-${size}`)
       await r.press('3')
       await r.wait(700)
-      await r.shot('line-' + route + '-cutaway')
+      await r.shot(`line-${route}-cutaway-${size}`)
+      await r.press('5')
+      await r.wait(550)
+      await r.press('Space')
+      await r.wait(120)
+      await r.shot(`line-${route}-crew-${size}`)
+      await r.press('2')
+      await r.wait(500)
+      await r.shot(`line-${route}-dev-${size}`)
     }
   },
 
@@ -423,6 +432,9 @@ const scenarios = {
     await r.click('[data-do="badge"][data-arg="1"]')
     assert.equal((await r.state()).badge, 1)
     await r.shot('hub-arena-' + size)
+    await r.page.locator('.badges').evaluate((list) => list.scrollIntoView({ block: 'center' }))
+    await r.shot('hub-badges-' + size)
+    assert.equal(await r.page.locator('[data-do="badge"]').count(), 12)
     await r.press('Escape')
     await r.gone('#hub')
   },
@@ -665,6 +677,7 @@ const scenarios = {
       await r.page.evaluate(() => window.rest())
     }
     await Promise.all([laterRounds(), combo(), knockout(), fight()])
+    assert.equal(await r.page.locator('#result').evaluate((box) => box.inert), true)
     await r.wait(300)
     await r.shot('fight-result-' + size)
     assert.equal((await r.state()).fights, 1)
@@ -696,10 +709,14 @@ const scenarios = {
     await r.wait(150)
     await r.shot('lab-super-' + size)
     await r.page.evaluate(() => window.rest())
-    await r.gone('#cut')
-    await r.wait(1500)
-    await r.click('[data-lab="drill"]')
+    await r.press('r')
+    assert.equal(await r.page.locator('#cut').isVisible(), false)
+    await r.press('t')
     await r.see('[data-lab="drill"]', 'Dev: Guards')
+    await r.press('t')
+    await r.see('[data-lab="drill"]', 'Dev: Fights')
+    await r.click('[data-lab="drill"]')
+    await r.see('[data-lab="drill"]', 'Dev: Stands')
     await r.click('[data-lab="reset"]')
     await r.wait(200)
     assert.deepEqual((await board()).slice(0, 4), ['—', '—', '—', '—'])
@@ -709,6 +726,21 @@ const scenarios = {
     const now = await r.state()
     assert.deepEqual([now.fights, now.wins, now.clout], [0, 0, middle.clout])
     assert.ok(now.bestDamage > 0)
+  },
+
+  async reduced(r, size) {
+    await r.size(size)
+    await r.seed({ calm: true }, 0, false)
+    await r.click('[data-go="arena"]')
+    await r.click('[data-do="lab"][data-arg="1"]')
+    await r.click('[data-do="fight"][data-arg="lab"]')
+    await r.see('#banner', 'FIGHT!')
+    await r.gone('#banner')
+    await r.press('Space')
+    await r.see('#cut', 'MAX AURA')
+    await r.wait(250)
+    await r.shot('lab-reduced-' + size)
+    await r.see('#readout dd', 'MAX AURA')
   },
 
   async finale(r) {
@@ -747,6 +779,8 @@ const scenarios = {
     assert.equal(await r.page.locator('[data-do="fight"][data-arg="versus"]').isDisabled(), false)
     await r.shot('arena-unlocked')
     await r.tab('map', 0)
+    await r.click('[data-do="line"][data-arg="0"]')
+    await r.see('.line-card .facts', '2× Aura')
     await r.click('[data-do="line"][data-arg="10"]')
     await r.click('[data-do="mastery"]')
     await r.click('#confirm')
@@ -759,7 +793,7 @@ const scenarios = {
   async arcade(r, mode) {
     // Walk into range after the bell, then start the string with a jab.
     const tier = ['', 'hard', 'boss'].indexOf(mode)
-    await r.seed({ ...champ, endless: 0 }, 0, false)
+    await r.seed({ ...champ, endless: 0, bestRank: 5, badge: 4 }, 0, false)
     await r.page.evaluate(() => {
       const buttons = Array.from({ length: 17 }, () => ({ pressed: false }))
       window.pad = { connected: true, buttons, axes: [1, 0] }
@@ -769,6 +803,15 @@ const scenarios = {
     if (tier > 0) await r.click(`[data-do="tier"][data-arg="${tier}"]`)
     await r.click(`[data-do="fight"][data-arg="${tier > 0 ? 'versus' : mode}"]`)
     await r.see('#banner', mode === 'endless' ? 'CHALLENGER 1' : 'ROUND 1')
+    await r.gone('#doors')
+    for (const size of ['compact', 'phone', 'desktop']) {
+      await r.size(size)
+      await r.wait(160)
+      await r.shot(`opening-${mode}-${size}`)
+      const badge = r.page.locator('.corner.you .name b')
+      assert.equal(await badge.textContent(), 'Generational')
+      assert.ok(await badge.evaluate((name) => name.scrollWidth <= name.clientWidth))
+    }
     await r.see('#banner', 'FIGHT!')
     await r.page.evaluate(() => {
       const { buttons } = window.pad
@@ -785,15 +828,20 @@ const scenarios = {
     await r.heard('sfx-fight-jab')
     await r.shot('fight-' + mode)
     if (tier > 0) return
-    // The first banner is long gone, so this is whoever came next.
+    // The streak is safe before the next challenger even arrives.
+    await r.see('#banner', 'K.O.!', 90000)
+    assert.equal((await r.state()).endless, 1)
     await r.see('#banner', 'CHALLENGER', 90000)
     await r.wait(400)
     await r.shot('fight-next-challenger')
-    assert.ok((await r.state()).endless >= 1)
+    await r.press('Escape')
+    await r.click('#cancel')
+    await r.see('#departures')
+    assert.equal((await r.state()).endless, 1)
   },
 
   async saves(r) {
-    for (const version of ['v6', 'v7', 'v2.0', 'v2.1']) {
+    for (const version of ['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v2.0', 'v2.1']) {
       const raw = JSON.parse(await readFile(new URL(`./fixtures/${version}.json`, import.meta.url), 'utf8'))
       await r.store(JSON.stringify(raw))
       await r.click('#hop')
@@ -821,6 +869,12 @@ const scenarios = {
     const field = r.page.getByLabel('Save string')
     const exported = await field.inputValue()
     await r.click('#confirm')
+    await r.click('[data-do="slot"][data-arg="1"]')
+    await r.see('#departures')
+    await r.click('#hop')
+    await r.click('#skip')
+    await r.press('m')
+    await r.tab('setup')
     await r.click('[data-do="slot"][data-arg="2"]')
     await r.see('#departures')
     await r.click('#hop')
@@ -839,6 +893,7 @@ const scenarios = {
     await r.see('dialog', 'Replace this ride?')
     await r.click('#confirm')
     await r.see('#departures')
+    assert.equal((await r.state(key + '.2')).owned[1], 0)
     assert.equal((await r.state(key + '.3')).owned[1], 10)
     assert.equal((await r.state()).owned[1], 10)
   },
@@ -906,6 +961,7 @@ async function ride(browser, engine, name, run) {
 async function pace(browser, engine) {
   const r = await board(browser, engine)
   const results = {}
+  r.page.on('requestfailed', (request) => r.errors.push(request.url() + ' ' + request.failure().errorText))
   async function measure(view) {
     await r.wait(1300)
     results[view] = await r.page.evaluate(
@@ -923,6 +979,7 @@ async function pace(browser, engine) {
           })
         }),
     )
+    assert.equal(await r.page.evaluate(() => document.querySelector('#bus').getContext('webgl2').getError()), 0)
     console.log(engine, view.padEnd(16), JSON.stringify(results[view]))
   }
   for (const size of everySize) {
@@ -973,7 +1030,7 @@ try {
     { engine, name: 'boundaries', run: () => boundaries(browser) },
   ]).filter(({ name }) => !onlyScenario || name === onlyScenario || name.startsWith(onlyScenario + '-'))
   // Independent rides share the machine four at a time. The longest go first.
-  const long = ['finale', 'gauntlet', 'arcade-endless', 'lines', 'sparring-desktop', 'lab-compact']
+  const long = ['finale', 'gauntlet', 'arcade-endless', 'lines-desktop', 'sparring-desktop', 'lab-compact']
   jobs.sort((a, b) => Number(long.includes(b.name)) - Number(long.includes(a.name)))
   await Promise.all(
     Array.from({ length: 4 }, async () => {

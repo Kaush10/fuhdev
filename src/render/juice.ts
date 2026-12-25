@@ -61,7 +61,7 @@ export function juice(scene: T.Scene) {
   const sparks = batch(scene, cube, sparkCount, 5)
   const puffs = batch(scene, cube, puffCount, 4, new T.MeshLambertMaterial({ emissive: 0x3a4068 }))
   const trail = batch(scene, cube, trailCount, 5)
-  // x, y, vx, vy, life, size / x, y, z, vx, vy, life, span, size / x, y, life, size, color
+  // x, y, vx, vy, life, size / x, y, z, vx, vy, life, span, size / x, y, life, size, z
   const spark = new Float32Array(sparkCount * 6)
   const puff = new Float32Array(puffCount * 8)
   const smear = new Float32Array(trailCount * 5)
@@ -80,6 +80,8 @@ export function juice(scene: T.Scene) {
   return {
     textures: [star],
     clear() {
+      nextSpark = nextPuff = nextSmear = nextStar = 0
+      sparks.count = puffs.count = trail.count = 0
       spark.fill(0)
       puff.fill(0)
       smear.fill(0)
@@ -92,7 +94,13 @@ export function juice(scene: T.Scene) {
         const spread = ((k * 0.618) % 1) * 2 - 1
         const a = dir ? (dir > 0 ? 0 : Math.PI) + dir * 0.35 + spread * 0.95 : k * 2.4 + x
         const speed = power * (0.45 + ((k * 37) % 10) / 13)
-        spark.set([x, y, Math.cos(a) * speed, Math.sin(a) * speed + 1.4, 0.3 + (k % 5) * 0.06, 0.035 + (k % 3) * 0.02], i * 6)
+        const at = i * 6
+        spark[at] = x
+        spark[at + 1] = y
+        spark[at + 2] = Math.cos(a) * speed
+        spark[at + 3] = Math.sin(a) * speed + 1.4
+        spark[at + 4] = 0.3 + (k % 5) * 0.06
+        spark[at + 5] = 0.035 + (k % 3) * 0.02
         sparks.setColorAt(i, paint.setHex(k % 3 ? color : 0xffffff))
       }
     },
@@ -101,7 +109,14 @@ export function juice(scene: T.Scene) {
         const i = nextPuff++ % puffCount
         const side = dir || (k % 2 ? 1 : -1)
         const span = 0.3 + (k % 4) * 0.08
-        puff.set([x + side * 0.12, y + 0.06, 0.02 + ((k * 7) % 5) * 0.14, side * power * (0.35 + ((k * 31) % 9) / 11), 0.5 + (k % 3) * 0.42, span, span, 0.07 + (k % 4) * 0.035], i * 8)
+        const at = i * 8
+        puff[at] = x + side * 0.12
+        puff[at + 1] = y + 0.06
+        puff[at + 2] = 0.02 + ((k * 7) % 5) * 0.14
+        puff[at + 3] = side * power * (0.35 + ((k * 31) % 9) / 11)
+        puff[at + 4] = 0.5 + (k % 3) * 0.42
+        puff[at + 5] = puff[at + 6] = span
+        puff[at + 7] = 0.07 + (k % 4) * 0.035
         puffs.setColorAt(i, paint.setHex(k % 3 ? color : 0xd6dcf6))
       }
     },
@@ -118,7 +133,12 @@ export function juice(scene: T.Scene) {
       const steps = Math.min(8, Math.ceil(from.distanceTo(to) / 0.12))
       for (let k = 1; k <= steps; k++) {
         const i = nextSmear++ % trailCount
-        smear.set([T.MathUtils.lerp(from.x, to.x, k / steps), T.MathUtils.lerp(from.y, to.y, k / steps), 0.13 + (k / steps) * 0.05, size, T.MathUtils.lerp(from.z, to.z, k / steps)], i * 5)
+        const at = i * 5, progress = k / steps
+        smear[at] = T.MathUtils.lerp(from.x, to.x, progress)
+        smear[at + 1] = T.MathUtils.lerp(from.y, to.y, progress)
+        smear[at + 2] = 0.13 + progress * 0.05
+        smear[at + 3] = size
+        smear[at + 4] = T.MathUtils.lerp(from.z, to.z, progress)
         trail.setColorAt(i, paint.setHex(k % 2 ? color : 0xffffff))
       }
     },
@@ -126,37 +146,36 @@ export function juice(scene: T.Scene) {
       sparks.count = puffs.count = trail.count = 0
       for (let i = 0; i < sparkCount; i++) {
         const k = i * 6
-        if (spark[k + 4] > 0) {
-          spark[k + 4] -= dt
-          spark[k] += spark[k + 2] * dt
-          spark[k + 1] = Math.max(0.03, spark[k + 1] + spark[k + 3] * dt)
-          spark[k + 3] -= 12 * dt
-          sparks.count = i + 1
-          const speed = Math.hypot(spark[k + 2], spark[k + 3])
-          const thick = Math.max(0, spark[k + 5] * Math.min(1, spark[k + 4] * 7))
-          place(sparks, i, spark[k], spark[k + 1], 0.75 + (i % 5) * 0.08, thick * (1.4 + speed * 0.42), thick, Math.atan2(spark[k + 3], spark[k + 2]), 0, thick)
-        } else place(sparks, i, 0, 0, 0, 0)
+        if (spark[k + 4] <= 0) continue
+        spark[k + 4] -= dt
+        spark[k] += spark[k + 2] * dt
+        spark[k + 1] = Math.max(0.03, spark[k + 1] + spark[k + 3] * dt)
+        spark[k + 3] -= 12 * dt
+        sparks.count = i + 1
+        const speed = Math.hypot(spark[k + 2], spark[k + 3])
+        const thick = Math.max(0, spark[k + 5] * Math.min(1, spark[k + 4] * 7))
+        place(sparks, i, spark[k], spark[k + 1], 0.75 + (i % 5) * 0.08, thick * (1.4 + speed * 0.42), thick, Math.atan2(spark[k + 3], spark[k + 2]), 0, thick)
       }
       for (let i = 0; i < puffCount; i++) {
         const k = i * 8
-        if (puff[k + 5] > 0) {
-          puff[k + 5] -= dt
-          const age = 1 - Math.max(0, puff[k + 5]) / puff[k + 6]
-          puff[k] += puff[k + 3] * dt * (1 - age)
-          puff[k + 1] += puff[k + 4] * dt
-          puffs.count = i + 1
-          place(puffs, i, puff[k], puff[k + 1], puff[k + 2], puff[k + 7] * Math.sin(Math.min(1, age * 0.86 + 0.14) * Math.PI) * 1.5, undefined, i + age * 2, i * 1.3)
-        } else place(puffs, i, 0, 0, 0, 0)
+        if (puff[k + 5] <= 0) continue
+        puff[k + 5] -= dt
+        const age = 1 - Math.max(0, puff[k + 5]) / puff[k + 6]
+        puff[k] += puff[k + 3] * dt * (1 - age)
+        puff[k + 1] += puff[k + 4] * dt
+        puffs.count = i + 1
+        place(puffs, i, puff[k], puff[k + 1], puff[k + 2], puff[k + 5] > 0 ? puff[k + 7] * Math.sin((age * 0.86 + 0.14) * Math.PI) * 1.5 : 0, undefined, i + age * 2, i * 1.3)
       }
       for (let i = 0; i < trailCount; i++) {
         const k = i * 5
-        if (smear[k + 2] > 0) {
-          smear[k + 2] -= dt
-          trail.count = i + 1
-          place(trail, i, smear[k], smear[k + 1], smear[k + 4], Math.max(0, smear[k + 3] * smear[k + 2] * 6))
-        } else place(trail, i, 0, 0, 0, 0)
+        if (smear[k + 2] <= 0) continue
+        smear[k + 2] -= dt
+        trail.count = i + 1
+        place(trail, i, smear[k], smear[k + 1], smear[k + 4], Math.max(0, smear[k + 3] * smear[k + 2] * 6))
       }
-      for (const mesh of [sparks, puffs, trail]) sent(mesh)
+      sent(sparks)
+      sent(puffs)
+      sent(trail)
       for (const s of stars) {
         s.sprite.visible = s.life > 0
         if (!s.sprite.visible) continue

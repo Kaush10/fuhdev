@@ -194,6 +194,7 @@ function word(text: string, ink: string, size = 3) {
   return { sprite, wide: c.canvas.width / c.canvas.height, x: 0, life: 0, span: 0.7, size: 0.4, rise: 0 }
 }
 type Word = ReturnType<typeof word>
+const live = (word: Word) => word.life > 0
 
 const wound: Partial<Record<Fighter['pose'], [StanceName, Expression, number]>> = {
   hurt: ['hurt', 'hurt', 34],
@@ -413,6 +414,8 @@ export function createArena(stage: Stage, s: Ride) {
       arcs.push(new T.BoxGeometry(0.1, r * 0.2 + 0.03, 0.16).rotateZ(a).translate(Math.cos(a) * r - 0.6, Math.sin(a) * r, 0))
     }
   const waves = batch(scene, mergeGeometries(arcs), 22, 5)
+  const shotColors = [[0xffffff, 0xffe02f, 0x48c8ff], [0xffd04a, 0xff7a3a, 0xff3a3a]]
+  const superColors = [[0xffe02f, 0xffffff, 0x48f0ff, 0xff48a8], [0xff3a3a, 0xffffff, 0xffa04a, 0xff48a8]]
   const flames = batch(scene, new T.BoxGeometry(), 64, 4)
 
   const words: Word[] = []
@@ -534,7 +537,7 @@ export function createArena(stage: Stage, s: Ride) {
       stance = gathering ? (superAt < 0.42 ? 'charge' : 'inhale') : winding ? coil : on ? contact : settling ? after : stance
       rate = gathering ? 13 : winding ? 60 / Math.max(3, move.startup) + 12 : on ? 58 : settling ? 20 : 12
       face = move.name === 'taunt' || move.name === 'parry' ? 'smug' : winding ? 'puff' : move.name === 'yell' || move.name === 'super' ? 'howl' : 'shout'
-      if (blow === 'super' && !winding) spin = Math.sin(t * 70) * 0.03
+      if (blow === 'super' && !winding && !calm(s)) spin = Math.sin(t * 70) * 0.03
       if (!winding && f.t < move.startup + move.active + 3) limb = reach
     } else if (f.pose === 'walk') {
       stride = f.t * 0.24 * Math.sign(f.vx * f.face || 1)
@@ -560,7 +563,7 @@ export function createArena(stage: Stage, s: Ride) {
     fig.root.rotation.y += (yaw - fig.root.rotation.y) * (1 - Math.exp(-22 * dt))
     const breath = Math.sin(t * (raging ? 12 : 5.2) + f.side * 2) * (raging ? 0.035 : 0.02)
     // Hit-stop shakes whoever is being hit, hardest at the start.
-    if (m.freeze && (f.stun || f.pose === 'launched')) fig.root.position.x += Math.sin(t * 160) * 0.075 * Math.min(1, m.freeze / 9)
+    if (m.freeze && !calm(s) && (f.stun || f.pose === 'launched')) fig.root.position.x += Math.sin(t * 160) * 0.075 * Math.min(1, m.freeze / 9)
     give[f.side] *= Math.exp(-11 * dt)
     fig.squash(give[f.side])
     fig.pose(stance, rate, dt, f.y + (stance === 'idle' || stance === 'seethe' ? breath : 0), stride, 0, spin)
@@ -626,10 +629,15 @@ export function createArena(stage: Stage, s: Ride) {
       gear.dress(s.loadout, (kid, mount) => cast[7 + kid][mount === 'left' || mount === 'right' ? mount : mount === 'head' ? 'head' : 'body'])
       stage.layer.getContext('2d')!.clearRect(0, 0, stage.layer.width, stage.layer.height)
       camera.zoom = 1
+      this.reset()
+    },
+    reset() {
       snap = true
       koAt = superAt = 9
       dim = hit = punch = shove = awe = 0
-      for (const pair of [cheer, hype, give]) pair.fill(0)
+      cheer.fill(0)
+      hype.fill(0)
+      give.fill(0)
       swung.fill(false)
       for (const w of words) w.life = 0
       fx.clear()
@@ -722,7 +730,7 @@ export function createArena(stage: Stage, s: Ride) {
       hit = Math.max(0, hit - dt * 3.2)
       punch *= Math.exp(-9 * dt)
       awe = Math.max(0, awe - dt)
-      for (const side of [0, 1]) {
+      for (let side = 0; side < 2; side++) {
         cheer[side] = Math.max(0, cheer[side] - dt)
         if (!m.fighters[side].comboHold) hype[side] = Math.max(0, hype[side] - dt * 0.8)
       }
@@ -757,7 +765,7 @@ export function createArena(stage: Stage, s: Ride) {
           const kid = i - 7
           if (kid >= 0) {
             const k = T.MathUtils.clamp((at - 1 - kid * 0.4) / 1.5, 0, 1)
-            const [gx, gz] = f ? [f.x, 0] : spots[i]
+            const gx = f ? f.x : spots[i][0], gz = f ? 0 : spots[i][1]
             fig.root.visible = k > 0
             fig.root.position.set(T.MathUtils.lerp(-4.75, gx, k), k < 0.2 ? 0.35 : 0.1 * (gz ? 1 : 0), T.MathUtils.lerp(-4.2, gz, k))
             fig.root.rotation.y = k < 1 ? 0.5 : fig.root.rotation.y
@@ -768,8 +776,7 @@ export function createArena(stage: Stage, s: Ride) {
           }
         } else fig.root.visible = true
         const blink = (t * 0.7 + i * 0.37) % 1 > 0.965
-        const [u, v] = faceCell(i, fig.look, false, blink)
-        bones.cell(fig.face, u, v)
+        faceCell(bones, fig.face, i, fig.look, false, blink)
         // The crowd stands back from the light so the fight reads first. A cheer steps into it.
         for (let j = fig.own[0]; j < fig.own[1]; j++) bones.dim(j, arriving ? 0 : back)
         const height = f ? f.y : p ? p.y : 0
@@ -779,11 +786,14 @@ export function createArena(stage: Stage, s: Ride) {
       fx.frame(dt)
 
       const reach = Math.tan(T.MathUtils.degToRad(19)) * (camera.position.z - 1.1) * camera.aspect * 0.92
+      const freezing = !!m.freeze && superAt < 1
+      const announcing = portrait && (freezing || words.some(live))
       waves.count = 0
-      m.shots.forEach((shot, i) => {
+      for (let i = 0; i < m.shots.length; i++) {
+        const shot = m.shots[i]
         const banner = shotWords[i]
-        banner.visible = shot.live
-        if (!shot.live) return
+        banner.visible = shot.live && !announcing
+        if (!shot.live) continue
         const { sprite, wide } = banners[shot.side]
         const tall = Math.min(2 * reach / wide, portrait ? 0.38 : 0.32)
         const room = reach - tall * wide / 2
@@ -794,9 +804,9 @@ export function createArena(stage: Stage, s: Ride) {
         for (let k = 0; k < 3; k++) {
           const grow = Math.min(1, shot.t / 7) * (shot.heavy ? 1.4 : 1.15) * (1 - k * 0.24) * (1 + Math.sin(shot.t * 0.9 - k) * 0.08)
           place(waves, waves.count, shot.x - dir * k * 0.55, shot.y, 0.3, grow, grow, dir < 0 ? Math.PI : 0)
-          waves.setColorAt(waves.count++, paint.setHex(shot.side ? [0xffd04a, 0xff7a3a, 0xff3a3a][k] : [0xffffff, 0xffe02f, 0x48c8ff][k]))
+          waves.setColorAt(waves.count++, paint.setHex(shotColors[shot.side][k]))
         }
-      })
+      }
       const caster = superBy >= 0 ? m.fighters[superBy] : null
       const blasting = caster?.move?.name === 'super' && caster.t >= caster.move.startup && caster.t < caster.move.startup + caster.move.active
       if (blasting) {
@@ -804,7 +814,7 @@ export function createArena(stage: Stage, s: Ride) {
           const travel = (caster.t / 30 + k / 7) % 1
           const size = 0.6 + travel * 1.7
           place(waves, waves.count, caster.x + caster.face * (0.9 + travel * 7.6), 1.35, 0.35, size, size, caster.face < 0 ? Math.PI : 0)
-          waves.setColorAt(waves.count++, paint.setHex((caster.side ? [0xff3a3a, 0xffffff, 0xffa04a, 0xff48a8] : [0xffe02f, 0xffffff, 0x48f0ff, 0xff48a8])[k % 4]))
+          waves.setColorAt(waves.count++, paint.setHex(superColors[caster.side][k % 4]))
         }
         if (caster.t % 4 === 0) fx.dust(caster.x + caster.face * 0.7, 0, 2, 4.4, undefined, caster.face)
       }
@@ -826,7 +836,6 @@ export function createArena(stage: Stage, s: Ride) {
       }
       sent(flames)
 
-      const freezing = !!m.freeze && superAt < 1
       for (const w of words) {
         // The close-up belongs to whoever is winding up.
         if (freezing) w.life = 0
@@ -834,7 +843,7 @@ export function createArena(stage: Stage, s: Ride) {
         if (!w.sprite.visible) continue
         w.life -= dt
         const age = 1 - w.life / w.span
-        const space = portrait ? reach * 0.55 : reach
+        const space = portrait ? reach * 0.4 : reach
         const size = Math.min((2 * space) / w.wide, w.size * (1 + 0.55 * Math.max(0, 1 - age * 7)))
         const room = space - (size * w.wide) / 2
         w.sprite.scale.set(size * w.wide, size, 1)
@@ -853,9 +862,10 @@ export function createArena(stage: Stage, s: Ride) {
         speed.rotation.z = Math.floor(superAt * 20) * 1.1
         speed.material.color.setHex(caster.side ? 0xc02a2a : 0x3a7ad8)
       }
-      rain.forEach((map, i) => map.offset.set(t * (i ? 0.1 : 0.16), t * (i ? 1.5 : 2.1)))
-      signGlow.material.opacity = 0.4 + Math.sin(t * 3) * 0.03 + (Math.sin(t * 37) > 0.985 ? -0.2 : 0)
-      flare.intensity = hit * 26 + (blasting ? 30 : 0)
+      rain[0].offset.set(t * 0.16, t * 2.1)
+      rain[1].offset.set(t * 0.1, t * 1.5)
+      signGlow.material.opacity = still ? 0.4 : 0.4 + Math.sin(t * 3) * 0.03 + (Math.sin(t * 37) > 0.985 ? -0.2 : 0)
+      flare.intensity = (still ? 0 : hit * 26) + (blasting ? 30 : freezing ? 9 : 0)
       flare.position.set(middle, 2, 1.6)
       // A tired ballast: mostly on, with a stutter every few seconds.
       const stutter = !still && t % 5.3 > 4.7 ? Number(Math.sin(t * 61) + Math.sin(t * 97) > 0.2) : 1
@@ -865,12 +875,13 @@ export function createArena(stage: Stage, s: Ride) {
       const blinking = still || t % 0.92 < 0.46
       for (const lamp of blinkers) lamp.visible = blinking
       for (const sprite of amber) sprite.visible = blinking
-      gleams.forEach(([x, width, length, color, bright], i) => {
+      for (let i = 0; i < gleams.length; i++) {
+        const [x, width, length, color, bright] = gleams[i]
         const on = i === 5 ? 0.35 + stutter * 0.65 : i === 8 || i === 9 ? Number(blinking) : 1
         const ripple = still ? 1 : 0.86 + 0.14 * Math.sin(Math.floor(t * 11) * 1.7 + i * 2.3)
         place(shine, i, x, 0.012, -2.5, width * ripple, 1, 0, Math.atan2(camera.position.x - x, camera.position.z + 2.5), length)
         shine.setColorAt(i, paint.setHex(color).multiplyScalar(bright * on * (1 - dim * 0.8)))
-      })
+      }
       // A big hit lights the ground too.
       place(shine, gleams.length, middle, 0.014, -1.4, 3.4, 1, 0, 0, 4)
       shine.setColorAt(gleams.length, paint.setHex(blasting && !caster.side ? 0x48c8ff : 0xffc85a).multiplyScalar(Math.min(0.8, hit * 0.7 + (blasting ? 0.5 : 0))))
@@ -898,7 +909,7 @@ export function createArena(stage: Stage, s: Ride) {
         const pan = T.MathUtils.smoothstep(at, 1.8, 3.8)
         target.set(T.MathUtils.lerp(-3.4, 0.6, pan), T.MathUtils.lerp(1.7, 2.5, pan), T.MathUtils.lerp(-4, -2, pan))
         eye.set(T.MathUtils.lerp(-1.6, 1.4, pan), 1.9, (portrait ? 8 : 5.2) + pan * (portrait ? 9 : 3.6))
-      } else if (superAt < 0.8 && caster) {
+      } else if (!still && superAt < 0.8 && caster) {
         // From the ground up, with the face between the health bars and the name of the move.
         const creep = superAt * 0.5
         target.set(caster.x + caster.face * (portrait ? 0.1 : 0.35), portrait ? 1.5 : 1.42, 0)

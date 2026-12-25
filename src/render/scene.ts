@@ -128,7 +128,8 @@ export function createBus(stage: Stage, s: Ride, duel: Pick<Duel, 'active'>) {
   const bubbles = comic(stage.layer, cast.heads, speech)
   const moment: Moment = { t: 0, dt: 0, level: 0, tier: 0, hit: 0, pulse: 0, inhale: 0, mega: 0, shock: fx.shock }
   const shot: Shot = { outside: false, rear: false, ahead: false, portrait: false }
-  const acting: Acting = { point: 0, laugh: 0, stunned: 0, lean: 0, heat: 0, spar: 0, rival: 0, seats: [], cheer: 0, gloat: 0, freeze: 0 }
+  const emptySeats: number[] = []
+  const acting: Acting = { point: 0, laugh: 0, stunned: 0, lean: 0, heat: 0, spar: 0, rival: 0, seats: emptySeats, cheer: 0, gloat: 0, freeze: 0 }
   let feeling: Feeling = 'cheer',
     felt = 0,
     stare = 0
@@ -219,7 +220,7 @@ export function createBus(stage: Stage, s: Ride, duel: Pick<Duel, 'active'>) {
       acting.heat = !riding || run ? 0 : event === 2 ? 4 : golden.heat
       acting.spar = Number(riding && !!run)
       acting.rival = Number(riding && !!run?.rival)
-      acting.seats = run?.seats ?? []
+      acting.seats = run?.seats ?? emptySeats
       acting.cheer = acting.freeze = 0
       // Kicked off the mic for the ride, the front row sits in it. Dev does not hide how he feels.
       acting.gloat = Number(riding && s.silent > 0)
@@ -271,7 +272,7 @@ export function createBus(stage: Stage, s: Ride, duel: Pick<Duel, 'active'>) {
         camera.fov = portrait ? wide(0.6 / aspect) : 64
       } else if (ahead) {
         camera.position.set(0.09 * Math.sin(t * 0.8), 3.12, -3)
-        camera.lookAt(0, 1.62, 3)
+        camera.lookAt(0, portrait ? 1.41 : 1.53, 3)
         camera.fov = portrait ? wide(0.5 / aspect) : Math.max(46, 66 / aspect)
       } else {
         const glance = portrait && !reduced ? 1 - smooth(Math.abs(trip.inbound + 4), 5, 21) : 0
@@ -304,7 +305,7 @@ export function createBus(stage: Stage, s: Ride, duel: Pick<Duel, 'active'>) {
       inside.props.frame(dt)
       const casual = mode === 'ride' && (golden.pose > 0 || (event === 2 && golden.quiet > 0.15))
       if (casual) speech.front.time = 0
-      cast.animate(moment, s, shot.rear, casual, shot.outside, acting)
+      cast.animate(moment, s, shot, casual, acting)
       const tension = reduced ? 0 : inhale ** 2
       const shout = mode === 'intro' && !reduced ? smooth(at, 0.7, 0.8) * (1 - smooth(at, 1.5, 2.1)) : 0
       const zoom = 1 + strength * hit * (cut ? 0.034 : 0.115) + (s.crash && !cut ? 0.02 : 0) + tension * 0.086 + (reduced || cut ? 0 : 0.07 * smooth(stare, 0, 1))
@@ -315,7 +316,7 @@ export function createBus(stage: Stage, s: Ride, duel: Pick<Duel, 'active'>) {
       }
       const shake = (level >= 4 ? strength * 0.022 : strength * 0.006) + tension * 0.003 + (shout * 0.022 * s.shake) / 100
       stage.draw(scene, offset.x + Math.sin(t * 84) * shake, offset.y + Math.cos(t * 71) * shake)
-      bubbles(camera, shot.rear, mode === 'ride' && cam === 0)
+      bubbles(camera, shot, mode === 'ride' && cam === 0)
       if (event === 0 || event === 1) {
         const target = inside.eventTargets[event]
         projected.setFromMatrixPosition(target.matrixWorld).project(camera)

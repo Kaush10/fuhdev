@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { roster, type Rider } from '../data/roster'
-import { box, canvas, decal, group, texture, tint, weld } from './blocks'
+import { box, canvas, decal, group, type rig, texture, tint, weld } from './blocks'
 import { face, faces, type Expression } from './faces'
 import { center, write } from './glyphs'
 
@@ -146,9 +146,9 @@ export function cut(head: T.Group, r: Rider) {
 const cellWidth = 1 / (faces.length + 1)
 const cellHeight = 1 / (roster.length * 4)
 const region = (rider: number, row: number) => [1 - cellWidth, 1 - (rider * 4 + row + 1) * cellHeight, cellWidth, cellHeight]
-export function faceCell(rider: number, expression: Expression, look: boolean, blink: boolean) {
+export function faceCell(cast: ReturnType<typeof rig>, joint: number, rider: number, expression: Expression, look: boolean, blink: boolean) {
   const row = (blink ? 2 : 0) + (look ? 1 : 0)
-  return [faces.indexOf(expression) * cellWidth, 1 - (rider * 4 + row + 1) * cellHeight] as const
+  cast.cell(joint, faces.indexOf(expression) * cellWidth, 1 - (rider * 4 + row + 1) * cellHeight)
 }
 
 let atlas: T.CanvasTexture | undefined

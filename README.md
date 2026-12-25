@@ -1,4 +1,4 @@
-# Fuh You Dev Tycoon 2.2
+# Fuh You Dev Tycoon 2.3
 
 [Hop on the bus](https://kaushrajesh.com/fuhdev/)
 
@@ -86,6 +86,6 @@ Use Node 24. Run `npm ci`, then `npm run dev`. The browser needs WebGL 2.
 
 Run `npm run typecheck`, `npm test` and `npm run build`. For the browser pass, run `npx playwright install chromium webkit` once, then `npm run qa`. It plays the production build in both engines at 1440 × 900, 390 × 844 and 320 × 568 on a 2× display: cold open, hub, bosses, challenges, transfer, fights, the Lab, finale and saves. Any console error or warning, failed request, WebGL error or overlapping control fails it. `npm run qa -- webkit finale` runs one part.
 
-Frame pacing runs last with nothing else on the display. Each of ten views records 360 frames at all three sizes. The median of all 121 overlapping 240-frame spans must be at least 60 FPS, and no frame may take longer than 22 ms. The 95th percentile must stay within 16.8 ms in Chromium and 20 ms in WebKit. Close other heavy apps first. Captures and timings go to `/tmp/fuhdev-v2-qa/`.
+Frame pacing runs last with nothing else on the display. Each of ten views records 360 frames at all three sizes. The median of all 121 overlapping 240-frame spans must be at least 60 FPS, and no frame may take longer than 22 ms. The 95th percentile must stay within 16.8 ms in Chromium and 20 ms in WebKit. Close other heavy apps first. The run saves 2× captures and a timing report.
 
 Pushing to `main` publishes to GitHub Pages.

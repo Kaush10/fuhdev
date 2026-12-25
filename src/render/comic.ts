@@ -1,6 +1,7 @@
 import { Vector3, type Group, type PerspectiveCamera } from 'three'
 import { lines, type banter } from '../banter'
 import { canvas } from './blocks'
+import type { Shot } from './bus'
 import { measure, write } from './glyphs'
 
 const ink = '#0a1029'
@@ -48,7 +49,7 @@ export function comic(layer: HTMLCanvasElement, heads: Group[], speech: ReturnTy
     devX = 0,
     devY = 0,
     radius = 0
-  function draw(slot: typeof speech.front, camera: PerspectiveCamera, aisle: boolean) {
+  function draw(slot: typeof speech.front, camera: PerspectiveCamera, aisle: boolean, ahead: boolean) {
     if (slot.time <= 0) return
     const { width: w, height: h } = layer
     const i = slot.rider
@@ -59,6 +60,13 @@ export function comic(layer: HTMLCanvasElement, heads: Group[], speech: ReturnTy
     const width = Math.min(image.width, w - inset - 2)
     const x = Math.min(w - width - 2, Math.max(inset, tip - (width >> 1)))
     let y = Math.round(((1 - point.y) * h) / 2) - 24
+    // A call from the near seats must leave room for the two faces behind them.
+    if (ahead && i >= 9) {
+      for (let kid = 7; kid <= 8; kid++) {
+        point.set(0, 0.58, 0).applyMatrix4(heads[kid].matrixWorld).project(camera)
+        y = Math.min(y, Math.round(((1 - point.y) * h) / 2) - 24)
+      }
+    }
     const acrossDev = x < devX + radius && x + width > devX - radius
     if (acrossDev) y = Math.min(y, devY - radius - 24)
     if (x < right && x + width > left && Math.abs(y - top) < 24) y = top - 25
@@ -81,7 +89,7 @@ export function comic(layer: HTMLCanvasElement, heads: Group[], speech: ReturnTy
     top = y
     dirty = true
   }
-  return (camera: PerspectiveCamera, close: boolean, aisle: boolean) => {
+  return (camera: PerspectiveCamera, { rear, ahead }: Shot, aisle: boolean) => {
     if (dirty) ctx.clearRect(0, 0, layer.width, layer.height)
     dirty = false
     if (speech.back.time <= 0 && speech.front.time <= 0) return
@@ -91,7 +99,7 @@ export function comic(layer: HTMLCanvasElement, heads: Group[], speech: ReturnTy
     point.applyMatrix4(camera.projectionMatrix)
     devX = Math.round(((1 + point.x) * layer.width) / 2)
     devY = Math.round(((1 - point.y) * layer.height) / 2)
-    draw(speech.back, camera, aisle)
-    if (!close) draw(speech.front, camera, aisle)
+    draw(speech.back, camera, aisle, ahead)
+    if (!rear) draw(speech.front, camera, aisle, ahead)
   }
 }

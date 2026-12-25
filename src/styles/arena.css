@@ -75,7 +75,7 @@
 }
 [data-mode='endless'] .pips {
   padding-inline: 5px;
-  font-size: 1em !important;
+  font-size: 1em;
   letter-spacing: 0;
 }
 .life,
@@ -264,6 +264,9 @@
     inset 0 2px #4a2c22,
     0 0 0 4px var(--case);
   pointer-events: auto;
+}
+[data-mode='lab'] .combo.foe {
+  display: none;
 }
 [data-mode='lab'] #readout {
   display: grid;
@@ -523,6 +526,7 @@
   }
   .corner .name {
     height: 21px;
+    gap: 5px;
     font-size: 19px;
   }
   .pips {
@@ -542,9 +546,21 @@
   #warning {
     top: calc(max(env(safe-area-inset-top), var(--pad)) + 109px);
   }
+  /* Keep a full row for long badges and put the streak under the meters. */
+  [data-mode='endless'] .corner {
+    position: relative;
+  }
+  [data-mode='endless'] .pips {
+    position: absolute;
+    top: calc(100% + 5px);
+    background: var(--case);
+  }
   .combo {
-    top: 19%;
+    top: 20%;
     font-size: min(5cqw, 22px);
+  }
+  .combo strong {
+    font-size: 1.14em;
   }
   .combo b {
     font-size: 72px;
@@ -584,9 +600,7 @@
   body:has(#cut:not([hidden])) #caption {
     display: none;
   }
-  /* The banner already introduced him. */
-  .foe .name i,
-  [data-mode='endless'] .name i {
+  .corner .name i {
     display: none;
   }
   /* On a phone the bench is one thin strip under the bars, with its keys either side of Pause.
@@ -663,6 +677,9 @@
   #banner {
     top: 56%;
   }
+  .combo {
+    top: 22%;
+  }
   .combo b {
     font-size: 58px;
   }
@@ -671,29 +688,33 @@
     font-size: 17px;
   }
   #strikes-pad {
-    grid-template-columns: repeat(3, 52px);
+    grid-template-columns: repeat(3, clamp(46px, 14.5cqw, 52px));
     gap: 13px 8px;
   }
   #strikes-pad button {
-    height: 52px;
+    height: 50px;
   }
   #strikes-pad b {
     font-size: 18px;
   }
   #pad {
-    width: 120px;
+    width: 132px;
     height: 132px;
   }
   .corner .name {
     gap: 4px;
     font-size: 15px;
   }
-  .corner .name i {
-    display: none;
-  }
   .pips {
     font-size: 10px;
     letter-spacing: 0;
+  }
+  #readout dl {
+    gap: 0 4px;
+    padding-inline: 6px;
+  }
+  #readout dd {
+    font-size: 16px;
   }
   #result dl {
     gap: 3px 14px;
