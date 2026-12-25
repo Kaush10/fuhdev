@@ -691,6 +691,7 @@
     letter-spacing: 0;
   }
   #result dl {
+    grid-template-columns: 0.86fr 1fr;
     gap: 3px 14px;
     margin-top: 10px;
   }
@@ -699,6 +700,7 @@
   }
   #result dd {
     font-size: 21px;
+    letter-spacing: -0.02em;
   }
   #result .choices {
     gap: 12px;

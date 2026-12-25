@@ -826,7 +826,10 @@ export function createArena(stage: Stage, s: Ride) {
       }
       sent(flames)
 
+      const freezing = !!m.freeze && superAt < 1
       for (const w of words) {
+        // The close-up belongs to whoever is winding up.
+        if (freezing) w.life = 0
         w.sprite.visible = w.life > 0
         if (!w.sprite.visible) continue
         w.life -= dt
@@ -841,7 +844,6 @@ export function createArena(stage: Stage, s: Ride) {
         w.sprite.material.opacity = age > 0.85 ? 0.5 : 1
       }
 
-      const freezing = !!m.freeze && superAt < 1
       dim += ((freezing ? 0.94 : blasting ? 0.6 : 0) - dim) * (1 - Math.exp(-18 * dt))
       dark.material.opacity = dim
       dark.visible = dim > 0.01
