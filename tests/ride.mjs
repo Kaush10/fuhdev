@@ -386,6 +386,9 @@ const scenarios = {
       await r.wait(550)
       await r.press('Space')
       await r.wait(120)
+      const gain = await r.page.locator('#burst b:last-child').boundingBox()
+      const echo = await r.page.locator('#echo').boundingBox()
+      assert.ok(gain.y + gain.height <= echo.y, 'Echo covers the Aura gain')
       await r.shot(`line-${route}-crew-${size}`)
       await r.press('2')
       await r.wait(500)
@@ -965,6 +968,8 @@ async function pace(browser, engine) {
   const r = await board(browser, engine)
   const results = {}
   r.page.on('requestfailed', (request) => r.errors.push(request.url() + ' ' + request.failure().errorText))
+  // Finish loading the boarding sounds before the first save swap reloads the page.
+  await r.page.waitForLoadState('networkidle')
   async function measure(view) {
     await r.wait(1300)
     results[view] = await r.page.evaluate(

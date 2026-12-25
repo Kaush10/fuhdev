@@ -638,8 +638,11 @@ footer button {
 #stage:has(#burst .first) #comic {
   visibility: hidden;
 }
+#burst b:not(.first) {
+  transform-origin: bottom;
+}
 #burst .first {
-  top: -20cqh !important;
+  top: -20cqh;
   color: #fff;
   font-size: clamp(56px, 9.4cqw, 150px);
   animation: announce 1.5s ease-out forwards;
@@ -984,6 +987,12 @@ footer button {
   #echo {
     font-size: 20px;
     padding-block: 1px 9px;
+  }
+  #burst b:not(.first) {
+    margin-bottom: 14px;
+  }
+  #stage:has(#caption:not([hidden])) #burst b:not(.first) {
+    margin-bottom: 48px;
   }
   #run small {
     font-size: 14px;

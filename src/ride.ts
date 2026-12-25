@@ -450,8 +450,8 @@ export function createRide(stage: Stage, s: Ride, audio: Audio, host: Host) {
       ? 'FUH YOU DEV!'
       : (times > 1 ? times + '× ECHO! ' : '') + (mega ? 'MEGA ECHO ' : '') + (power > 1 ? power + '× ' : '') + '+' + fmt(gain)
     plus.style.left = (mega || first || streak ? 50 : 38 + Math.random() * 24) + '%'
-    plus.style.top = Math.random() * 26 + 'px'
     if (first) plus.className = 'first'
+    else plus.style.bottom = Math.random() * 26 + 'px'
     if (streak && !first) {
       const tag = document.createElement('small')
       tag.textContent = 'ON BEAT' + (streak > 1 ? ' • ' + streak : '')
