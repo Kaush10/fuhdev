@@ -27,14 +27,20 @@ export function comic(layer: HTMLCanvasElement, heads: Group[], speech: ReturnTy
   const point = new Vector3()
   // Only measure on layout changes. Drawing a callout never forces a HUD reflow.
   const [header, sign, status] = ['header', '#line', '#status'].map((id) => document.querySelector(id)!)
+  const prompt = document.querySelector<HTMLElement>('#event')!
+  let inset = 2
   let limit = 0
   const resize = new ResizeObserver(() => {
     // Phones stack the whole header above the riders. Wide screens only put the sign there.
     const above = layer.width < layer.height ? [header] : [sign, status]
     const bottom = Math.max(...above.map((node) => node.getBoundingClientRect().bottom))
     limit = Math.ceil(((bottom + 8) * layer.height) / layer.clientHeight)
+    inset =
+      layer.width < layer.height && !prompt.hidden && prompt.dataset.bonus === '2'
+        ? Math.ceil(((prompt.getBoundingClientRect().right + 8) * layer.width) / layer.clientWidth)
+        : 2
   })
-  for (const node of [layer, header, sign, status]) resize.observe(node)
+  for (const node of [layer, header, sign, status, prompt]) resize.observe(node)
   let dirty = false,
     left = 0,
     right = 0,
@@ -50,18 +56,19 @@ export function comic(layer: HTMLCanvasElement, heads: Group[], speech: ReturnTy
     point.set(0, 0.58, 0).applyMatrix4(heads[i].matrixWorld).project(camera)
     if (point.z > 1 || point.z < 0 || Math.abs(point.x) > 1) return
     const tip = Math.round(((1 + point.x) * w) / 2)
-    const x = Math.max(2, Math.min(w - image.width - 2, tip - (image.width >> 1)))
+    const width = Math.min(image.width, w - inset - 2)
+    const x = Math.min(w - width - 2, Math.max(inset, tip - (width >> 1)))
     let y = Math.round(((1 - point.y) * h) / 2) - 24
-    const acrossDev = x < devX + radius && x + image.width > devX - radius
+    const acrossDev = x < devX + radius && x + width > devX - radius
     if (acrossDev) y = Math.min(y, devY - radius - 24)
-    if (x < right && x + image.width > left && Math.abs(y - top) < 24) y = top - 25
+    if (x < right && x + width > left && Math.abs(y - top) < 24) y = top - 25
     if (i < 7 && aisle) y = Math.min(y, Math.floor(h * (w < h ? 0.32 : 0.13)))
     y = Math.max(y, limit)
     if (acrossDev && y + 22 > devY - radius) return
-    if (x < right && x + image.width > left && Math.abs(y - top) < 24) return
+    if (x < right && x + width > left && Math.abs(y - top) < 24) return
     if (y > h * 0.61 || (!slot.pinned && point.y > 1 - (2 * (limit + 13)) / h)) return
-    ctx.drawImage(image, x, y)
-    const tail = Math.max(x + 10, Math.min(x + image.width - 10, tip))
+    ctx.drawImage(image, x, y, width, image.height)
+    const tail = Math.max(x + 10, Math.min(x + width - 10, tip))
     ctx.fillStyle = ink
     ctx.fillRect(tail - 6, y + 17, 11, 2)
     ctx.fillRect(tail - 4, y + 19, 7, 2)
@@ -70,7 +77,7 @@ export function comic(layer: HTMLCanvasElement, heads: Group[], speech: ReturnTy
     ctx.fillRect(tail - 4, y + 14, 7, 3)
     ctx.fillRect(tail - 2, y + 17, 3, 2)
     left = x
-    right = x + image.width
+    right = x + width
     top = y
     dirty = true
   }

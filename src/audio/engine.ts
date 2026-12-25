@@ -183,7 +183,7 @@ export function audioEngine(s: Ride) {
     },
     stop(cue: Cue, level: number) {
       if (cue !== 'bell') mix(level)
-      play(cue, cue === 'bell' ? 0.29 : cue === 'doors' ? 0.46 : 0.21)
+      play(cue, cue === 'bell' ? 0.29 : cue === 'doors' ? 0.32 : 0.21)
     },
     bass: () => play('crowd', 0.69, 0.82),
     ding: () => sound(1360, 1330, 0.64, 0.17),

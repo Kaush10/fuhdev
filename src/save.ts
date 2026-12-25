@@ -41,9 +41,13 @@ export function load(raw: string | null, now: number) {
   if (s?.version === 4) {
     Object.assign(s, { version: 5, counters: 0, bestGroove: 0, allProps: false, purist: false })
   }
+  // v5 and v6 rides both exported schema 5.
+  if (s?.version === 5) Object.assign(s, { version: 6, stamps: 0 })
   if (
     !s ||
-    s.version !== 5 ||
+    s.version !== blank.version ||
+    !Number.isSafeInteger(s.stamps) ||
+    s.stamps >= 1 << stops.length ||
     !Number.isSafeInteger(s.counters) ||
     s.counters > 7 ||
     !Number.isSafeInteger(s.bestGroove) ||

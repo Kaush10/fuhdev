@@ -19,10 +19,12 @@ export const tiers = [
   'Orbital Violation',
   'Heard in Urbana',
 ]
+export const hushSeconds = 2.5
 export const events = ['Golden Pull-Cord', 'Green St Hype Stop', 'Act casual!']
 export function fresh() {
   return {
-    version: 5,
+    version: 6,
+    stamps: 0,
     counters: 0,
     bestGroove: 0,
     allProps: false,
@@ -107,7 +109,12 @@ export function recordGear(s: Ride) {
   s.mostGenerators = Math.max(s.mostGenerators, generators)
   s.peak = Math.max(s.peak, volume(s))
 }
-const hype = (s: Ride) => 1 + hypePercent(s) / 100
+export function stampCount(s: Ride) {
+  let count = 0
+  for (let bits = s.stamps; bits; bits &= bits - 1) count++
+  return count
+}
+const hype = (s: Ride) => (1 + hypePercent(s) / 100) * (1 + stampCount(s) / 100)
 
 function multiplier(s: Ride, i: number) {
   return (s.bought[i + 5] ? 2 : 1) * (s.bought[i + 15] ? 2 : 1) * (s.bought[i + 25] ? 2 : 1)
@@ -197,18 +204,29 @@ export function bonus(s: Ride, which: number) {
   return cash
 }
 
-export function goldenEvents(first: number) {
-  let next = first % events.length
+export function goldenEvents(s: Ride) {
+  let next = s.gold % events.length
   const bus = {
     active: -1,
     time: 18,
     quiet: 0,
+    heat: 0,
+    pose: 0,
+    checkMirror() {
+      if (s.glance || bus.active !== -1) return
+      s.glance = 45
+      bus.active = 2
+      bus.time = 6
+      bus.heat = 0
+      return 'quiet' as const
+    },
     end() {
       bus.active = -1
       bus.time = 29 + Math.random() * 12
       bus.quiet = 0
     },
-    step(seconds: number, holding: boolean) {
+    step(seconds: number, holding: boolean, db = volume(s)) {
+      bus.pose = Math.max(0, bus.pose - seconds)
       bus.time -= seconds
       if (bus.time <= 0) {
         if (bus.active >= 0) bus.end()
@@ -219,7 +237,12 @@ export function goldenEvents(first: number) {
         }
       } else if (bus.active === 2) {
         bus.quiet = holding ? 0 : bus.quiet + seconds
-        return bus.quiet >= 1.5
+        return bus.quiet >= hushSeconds
+      } else if (bus.active === -1 && !s.glance) {
+        // Even a fully upgraded bus gets a glance, a glare and two mic taps before the check.
+        const limit = db >= 75 ? 4 : db >= 60 ? 2 : db >= 40 ? 1 : 0
+        bus.heat = Math.min(limit, bus.heat + seconds / 1.65)
+        if (bus.heat >= 4) bus.checkMirror()
       }
       return false
     },
@@ -242,12 +265,7 @@ export function playToy(s: Ride, toy: Toy, event: ReturnType<typeof goldenEvents
     s.bass = 8
     return 'bass'
   }
-  if (s.glance || event.active !== -1) return
-  s.glance = 45
-  event.active = 2
-  event.time = 5
-  event.quiet = 0
-  return 'quiet'
+  return event.checkMirror()
 }
 
 export const bounceTime = 0.64

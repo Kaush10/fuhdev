@@ -1,4 +1,4 @@
-import { landmarks } from './route'
+import { stations, stops } from './route'
 import { achievements, hypePercent, trophies } from './data/achievements'
 import { load, save } from './save'
 import { branches, fmt, gear, routes, shelf } from './data/economy'
@@ -14,6 +14,7 @@ import {
   volume,
   type Bulk,
   stamp,
+  stampCount,
   transfer,
   unlocked,
   type Ride,
@@ -73,12 +74,15 @@ export function drawer(s: Ride, purchase: (reset: boolean) => void) {
     const leg = Math.floor(s.lapTime / 12) + Number(s.lapTime % 12 >= 10)
     label('#next-db', db ? db + ' dB' : 'Top tier')
     label('#next-gear', next < 0 ? 'All 10 lit' : gear[next].name)
-    label('#next-place', landmarks[leg % landmarks.length])
+    label('#next-place', stations[leg % stops.length].landmark)
     label('#next-win', trophy?.name ?? 'All 3 won')
   }
   const row = (name: string, value: string) =>
     '<div class="row"><span>' + name + '</span><i></i><b>' + value + '</b></div>'
-  let unlocks = 0,
+  let lastHype = 0,
+    lastStamps = 0,
+    lastStats = 0,
+    unlocks = 0,
     canTransfer = false
   const count = () => shelf.filter((_, i) => unlocked(s, i)).length
   function perkRow(line: number) {
@@ -97,7 +101,21 @@ export function drawer(s: Ride, purchase: (reset: boolean) => void) {
       '</div>'
     )
   }
+  const stats: [string, () => string][] = [
+    ['Transit Clout', () => clout(s) + '×'],
+    ['Lifetime Aura', () => fmt(s.total)],
+    ['Peak volume', () => s.peak + ' dB'],
+    ['Yells', () => fmt(s.yells)],
+    ['Mega echoes', () => fmt(s.megas)],
+    ['Best on-beat streak', () => fmt(s.bestGroove)],
+    ['Timed echoes', () => fmt(s.echoes)],
+    ['Best chain', () => s.bestEcho ? s.bestEcho + '×' : '—'],
+    ['Sneak jackpots', () => fmt(s.sneaks)],
+    ['Crash outs', () => fmt(s.crashes)],
+    ['Golden events', () => fmt(s.gold)],
+  ]
   function render() {
+    lastStamps = s.stamps
     bulk.hidden = tab !== 0
     if (tab === 1) unlocks = count()
     if (tab === 2) canTransfer = ready(s)
@@ -146,31 +164,30 @@ export function drawer(s: Ride, purchase: (reset: boolean) => void) {
           })
           .join('')
     } else {
-      const percent = hypePercent(s)
+      lastHype = hypePercent(s)
+      const count = stampCount(s)
       items.innerHTML =
-        `<div class="hype"><strong>Bus Hype +${percent}%</strong>
+        `<section id="ticket"><strong>Route Stamps · ${count}/${stops.length}</strong>
+        <b>+${count}% Aura</b><ol>${stops.map((stop, i) => {
+          const stamped = s.stamps & (1 << i)
+          return `<li class="${stamped ? 'printed' : ''}" aria-label="${stop} · ${stamped ? 'Collected' : 'Next visit'}">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${stations[i].path}"/></svg>
+            ${stop}</li>`
+        }).join('')}</ol>Each new stop adds 1% Aura forever.</section>` +
+        `<div class="hype"><strong>Bus Hype +${lastHype}%</strong>
         <ul>${achievements.map(({ name, earned, goal }) => `<li${earned(s) ? ' class="punched"' : ''}>${name}<small>${goal}</small></li>`).join('')}</ul>
         Every punch adds 4% Aura forever. Ride all eight stops for 10 seconds of double echoes.</div>` +
-        row('Transit Clout', clout(s) + '×') +
-        row('Lifetime Aura', fmt(s.total)) +
-        row('Peak volume', s.peak + ' dB') +
-        row('Yells', fmt(s.yells)) +
-        row('Mega echoes', fmt(s.megas)) +
-        row('Best on-beat streak', fmt(s.bestGroove)) +
-        row('Timed echoes', fmt(s.echoes)) +
-        row('Best chain', s.bestEcho ? s.bestEcho + '×' : '—') +
-        row('Sneak jackpots', fmt(s.sneaks)) +
-        row('Crash outs', fmt(s.crashes)) +
-        row('Golden events', fmt(s.gold)) +
+        stats.map(([name, value]) => row(name, value())).join('') +
         '<div class="saves"><button id="export">Export save</button><button id="import">Import save</button></div>'
     }
     items.scrollTop = scroll
     refresh()
   }
   function refresh() {
+    const unclaimed = s.perks.indexOf(0)
     label(
       '#shop em',
-      ready(s) || s.perks.slice(0, s.route).includes(0)
+      ready(s) || (unclaimed >= 0 && unclaimed < s.route)
         ? '!'
         : gear.some((_, i) => cost(s, i) <= s.aura)
           ? '+'
@@ -178,6 +195,16 @@ export function drawer(s: Ride, purchase: (reset: boolean) => void) {
     )
     if (pane.hidden) return
     label('#bar strong', fmt(s.aura))
+    if (tab === 3) {
+      const now = performance.now()
+      if (now - lastStats < 650) return
+      lastStats = now
+      items.querySelectorAll('.row b').forEach((field, i) => {
+        const text = stats[i][1]()
+        if (field.textContent !== text) field.textContent = text
+      })
+      return
+    }
     if (tab === 0) milestone()
     if (tab === 2) label('#progress', fmt(s.earned) + ' Aura')
     items.querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => {
@@ -192,12 +219,14 @@ export function drawer(s: Ride, purchase: (reset: boolean) => void) {
           tag.textContent = text
           b.title = (count || 1) + ' for ' + amount.toLocaleString('en-US') + ' Aura'
         }
-        b.disabled = !count || price > s.aura
+        b.toggleAttribute('disabled', !count || price > s.aura)
       } else
-        b.disabled =
+        b.toggleAttribute(
+          'disabled',
           tab === 1
             ? !unlocked(s, i) || s.bought[i] || s.aura < shelf[i].cost
-            : i !== s.route + 1 || !ready(s)
+            : i !== s.route + 1 || !ready(s),
+        )
     })
   }
   function toggle() {
@@ -305,15 +334,14 @@ export function drawer(s: Ride, purchase: (reset: boolean) => void) {
       render()
     }),
   )
-  let previous = 0
-  return (now: number) => {
+  return () => {
     if (
       !pane.hidden &&
-      ((tab === 1 && unlocks !== count()) ||
+      (((tab === 0 || tab === 3) && lastStamps !== s.stamps) ||
+        (tab === 1 && unlocks !== count()) ||
         (tab === 2 && canTransfer !== ready(s)) ||
-        (tab === 3 && now - previous > 650))
+        (tab === 3 && lastHype !== hypePercent(s)))
     ) {
-      previous = now
       render()
     } else refresh()
   }

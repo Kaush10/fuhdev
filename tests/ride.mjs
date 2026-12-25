@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict'
-import { mkdir, writeFile, stat } from 'node:fs/promises'
+import { mkdir, readFile, writeFile, stat } from 'node:fs/promises'
 import { chromium, webkit } from 'playwright'
 import { preview } from 'vite'
 
-const directory = '/tmp/fuhdev-v6-qa'
+const directory = '/tmp/fuhdev-v7-qa'
 await mkdir(directory, { recursive: true })
 const previewServer = await preview({ preview: { host: '127.0.0.1', port: 0 } })
 const url = previewServer.resolvedUrls.local[0]
 const desktop = { width: 1440, height: 900 }
 const phone = { width: 390, height: 844 }
+const compact = { width: 320, height: 568 }
 const key = 'fuhdev.ride.v1'
 
 async function ride(engine) {
@@ -110,6 +111,69 @@ async function ride(engine) {
     const path = directory + '/' + name + '-' + label + '.png'
     await photo.saveAs(path)
     assert.ok((await stat(path)).size > 10000)
+  }
+  const checkV7 = async () => {
+    // Let the previous ride finish saving on pagehide, then boot the untouched v6 export.
+    const raw = await readFile(new URL('./fixtures/v6.json', import.meta.url), 'utf8')
+    await page.reload()
+    await page.evaluate(([k, value]) => localStorage.setItem(k, value), [key, raw])
+    await page.reload()
+    await click('#hop')
+    const migrated = await state()
+    assert.deepEqual(migrated, { ...JSON.parse(raw), version: 6, stamps: 0, saved: migrated.saved })
+
+    const owned = [6, 5, 4, 2, 1, 0, 0, 0, 0, 0]
+    for (const viewport of [compact, phone, desktop]) {
+      await page.setViewportSize(viewport)
+      await seed({ owned, route: 3, yells: 1 })
+      await click('#shop')
+      await page.locator('#tactic').waitFor()
+      await page.waitForTimeout(350)
+      await press('Space')
+      await page.locator('#echo').waitFor()
+      const gap = await page.evaluate(() => {
+        const rect = (selector) => document.querySelector(selector).getBoundingClientRect()
+        const echo = rect('#echo'), tactic = rect('#tactic'), shop = rect('aside')
+        if (!echo.width || !echo.height || !tactic.width || !tactic.height || !shop.width) return -1
+        return echo.top - tactic.bottom
+      })
+      console.log(name, viewport.width, 'tactic to echo gap', gap)
+      assert.ok(gap > 0, 'Shop + defense + live echo at ' + viewport.width)
+      await shot('shop-echo-' + viewport.width)
+    }
+
+    await seed({ owned: [6, 6, 5, 3, 2, 0, 0, 0, 0, 0], lapTime: 0 })
+    await page.waitForTimeout(5380)
+    await shot('driver-pa')
+    const prompt = page.locator('#event[data-bonus="2"]')
+    await prompt.waitFor()
+    await page.waitForTimeout(310)
+    await shot('driver-showdown')
+    await page.setViewportSize(compact)
+    await page.waitForTimeout(180)
+    await shot('compact-showdown')
+    await click('#event')
+    await page.locator('#toast').filter({ hasText: 'Sneak Aura Jackpot' }).waitFor()
+    assert.equal((await state()).sneaks, 1)
+    await page.setViewportSize(desktop)
+    await page.waitForTimeout(180)
+    await shot('driver-stealth')
+
+    await seed({ lapTime: 69.55, stamps: 31 })
+    await press('3')
+    await page.locator('#stop.boarding-now').waitFor()
+    await page.waitForTimeout(400)
+    await shot('isr-stamp')
+    assert.equal((await state()).stamps, 63)
+    await click('#shop')
+    await click('nav button:nth-child(4)')
+    assert.equal(await page.locator('#ticket .printed').count(), 6)
+    assert.match(await page.locator('#ticket').innerText(), /\+6% Aura/)
+    await shot('ticket')
+    await page.setViewportSize(compact)
+    await page.waitForTimeout(300)
+    await shot('compact-ticket')
+    await page.setViewportSize(desktop)
   }
   const checkV5 = async () => {
     await page.setViewportSize(desktop)
@@ -469,7 +533,7 @@ async function ride(engine) {
     await click('#export')
     const field = page.getByLabel('Save string')
     const exported = await field.inputValue()
-    assert.equal(JSON.parse(exported).version, 5)
+    assert.equal(JSON.parse(exported).version, 6)
     await click('#confirm')
     await seed({ aura: 22 })
     await click('#shop')
@@ -487,6 +551,7 @@ async function ride(engine) {
     await page.locator('#hop').waitFor()
     assert.equal((await state()).route, 4)
     assert.equal((await state()).owned[9], 1)
+    await checkV7()
     await checkV5()
     await checkCabin(false)
     await checkCabin(true)

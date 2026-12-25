@@ -8,7 +8,7 @@ import { toys } from './toys'
 import { cabinGear } from './gear'
 import { rearview } from './passengers'
 import type { Moment } from './effects'
-import type { Ride } from '../game'
+import type { goldenEvents, Ride } from '../game'
 
 const navy = 0x142749,
   steel = 0xa2c5d9,
@@ -222,7 +222,7 @@ export function interior(bus: T.Group, dev: T.Group) {
     box(wave, 0xffcf3d, 0, 0.662, 0, 0.184, 0.213, 0.141, true)
     return wave
   })
-  const eventTargets = [cord, crowd, mirror]
+  const eventTargets = [cord, crowd]
   const chassis = group(bus)
   box(chassis, 0x144699, 0, -0.41, 0, 5.1, 0.73, 13)
   box(chassis, 0x249aff, 2.56, -0.26, 0, 0.04, 0.33, 13)
@@ -311,17 +311,17 @@ export function interior(bus: T.Group, dev: T.Group) {
     s: Ride,
     cut: boolean,
     close: boolean,
-    event: number,
-    remaining: number,
+    golden: ReturnType<typeof goldenEvents>,
     portrait: boolean,
     trip: Trip,
   ) {
     const { t, dt, level, hit, pulse, mega, shock } = m
+    const { active: event, time: remaining } = golden
     chassis.visible = cut
     roof.visible = near.visible = !cut
     rails.visible = marquee.visible = !close
     marquee.position.z = portrait ? 0.909 : 1.558
-    if (!cut && !close) glance(t, s, level, event === 2, portrait, pulse)
+    if (!cut && !close) glance(t, s, golden.heat, event === 2, portrait, pulse)
     mirror.visible = seats.visible = !close
     gear(s, pulse, hit)
     if (cut) {

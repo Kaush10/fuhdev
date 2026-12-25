@@ -38,22 +38,41 @@ export function rearview(roof: Group) {
   })
   const alert = group(mirror)
   box(alert, 0xffce1e, 0, 0, -0.05, 1.114, 0.667, 0.045, true)
-  function glance(t: number, s: Ride, level: number, warning: boolean, portrait: boolean, pulse: number) {
+  const mic = group(mirror, 0.333, -0.084, 0.18)
+  box(mic, ink, 0, 0, 0, 0.166, 0.225, 0.052, true)
+  box(mic, skin, 0, -0.128, 0, 0.185, 0.129, 0.071, true)
+  for (const y of [-0.03, 0.015, 0.06]) box(mic, 0x99c6db, 0, y, 0.03, 0.1, 0.016, 0.01, true)
+  const tap = group(mic)
+  box(tap, 0xffb168, 0.046, 0, 0.046, 0.116, 0.052, 0.025, true)
+  const ping = group(mic)
+  for (const side of [-1, 1])
+    box(ping, 0xffed54, 0.065 * side, 0.19, 0, 0.039, 0.097, 0.034, true, -side * 0.57)
+  function glance(t: number, s: Ride, heat: number, warning: boolean, portrait: boolean, pulse: number) {
     mirror.position.x = portrait ? -0.92 : -1.38
     mirror.scale.setScalar(portrait ? 0.61 : 0.793)
     mirror.position.y = portrait ? 3.568 : 3.046
-    const amused = !warning && (s.route >= 2 || s.encore > 0)
+    const amused = !warning && heat < 1 && (s.route >= 2 || s.encore > 0)
+    const glare = heat >= 2
+    const peek = heat >= 1 || warning
+    const blink = peek ? t % 2.2 < 0.12 : t % 3.74 < 0.108
+    mic.visible = heat >= 3 || warning
+    if (mic.visible) {
+      const knock = warning ? 0 : Math.max(0, Math.sin((heat - 3) * Math.PI * 4))
+      tap.position.y = 0.095 - 0.113 * knock
+      mic.rotation.z = 0.22 - 0.135 * knock
+      ping.visible = knock > 0.7
+    }
+    head.position.x = mic.visible ? -0.063 : 0
     head.position.y = s.encore ? 0.042 - 0.084 * pulse : 0
-    const squint = !warning && !amused && level >= 1
-    alert.visible = warning
+    alert.visible = warning || (mic.visible && ping.visible)
     smile.visible = amused
-    head.rotation.y = warning ? 0.304 : amused ? 0.29 * Math.sin(t * 7) : Math.sin(t) * 0.056
-    head.rotation.z = amused ? Math.sin(t * 7) * 0.091 : warning ? -0.083 : 0
-    pupils.position.x = warning ? 0.041 : squint ? -0.029 : 0.02 * Math.sin(t)
-    eyes.scale.y = t % 3.74 < 0.108 ? 0.12 : squint ? 0.46 : 1
-    brows[0].rotation.z = warning ? -0.38 : squint ? -0.19 : 0
+    head.rotation.y = peek ? 0.31 : amused ? 0.29 * Math.sin(t * 7) : Math.sin(t) * 0.056
+    head.rotation.z = amused ? Math.sin(t * 7) * 0.091 : peek ? -0.083 : 0
+    pupils.position.x = peek ? 0.04 : 0.02 * Math.sin(t)
+    eyes.scale.y = blink ? 0.12 : glare ? 0.46 : peek ? 1.24 : 1
+    brows[0].rotation.z = warning || glare ? -0.38 : peek ? 0.16 : 0
     brows[1].rotation.z = -brows[0].rotation.z
-    brows[0].position.y = warning ? 0.093 : 0.071
+    brows[0].position.y = peek ? 0.093 : 0.071
   }
   return { mirror, glance }
 }

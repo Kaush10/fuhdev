@@ -99,11 +99,11 @@ export function marquee(node: HTMLCanvasElement) {
         }
       }
       const lap = party ? Math.floor(performance.now() / 90) : -1
-      if (roll > 0 || lap !== chase) {
-        roll = Math.max(0, roll - dt / 0.24)
-        chase = lap
-        paint()
-      }
+      const previous = Math.round(roll * rows)
+      if (roll > 0) roll = Math.max(0, roll - dt / 0.24)
+      if (previous === Math.round(roll * rows) && lap === chase) return
+      chase = lap
+      paint()
     },
   }
 }
@@ -113,6 +113,8 @@ export function meter(node: HTMLCanvasElement) {
   const c = node.getContext('2d')!
   const range = 200
   const css = tierColors.map((color) => '#' + color.toString(16).padStart(6, '0'))
+  const colors: string[] = []
+  const notch: boolean[] = []
   let bars = 0,
     level = 0,
     peak = 0,
@@ -123,6 +125,11 @@ export function meter(node: HTMLCanvasElement) {
     bars = Math.floor(node.clientWidth / 6)
     node.width = bars * 3
     node.height = 7
+    for (let i = 0; i < bars; i++) {
+      const at = (i / bars) * range
+      colors[i] = css[tier(at)]
+      notch[i] = thresholds.some((n) => n > at && n <= at + range / bars)
+    }
     drawn = -1
   }).observe(node)
   return {
@@ -142,11 +149,10 @@ export function meter(node: HTMLCanvasElement) {
       drawn = state
       c.clearRect(0, 0, node.width, node.height)
       for (let i = 0; i < bars; i++) {
-        const at = (i / bars) * range
         const on = i < lit || i === top
         c.globalAlpha = on ? 1 : 0.2
-        c.fillStyle = i === top ? '#fffbe0' : css[tier(at)]
-        const step = thresholds.some((n) => n > at && n <= at + range / bars)
+        c.fillStyle = i === top ? '#fffbe0' : colors[i]
+        const step = notch[i]
         c.fillRect(i * 3, step ? 0 : 1, 2, step ? 7 : 5)
       }
     },
