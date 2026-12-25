@@ -24,6 +24,7 @@ export type Ticket = {
   // Shows the save box: `text` fills it, an empty string leaves it open for a paste.
   text?: string
 }
+export const slipDelay = 400
 let slipTimer = 0
 // Returns the save box, so an import can read what was pasted.
 export function modal({ title, value, body, confirm, accept, decline, cancel, dismiss, color, text }: Ticket) {
@@ -58,7 +59,7 @@ export function modal({ title, value, body, confirm, accept, decline, cancel, di
   slipTimer = window.setTimeout(() => {
     arm(true)
     if (field.hidden) buttons[0].focus()
-  }, 400)
+  }, slipDelay)
   if (!dialog.open) dialog.showModal()
   if (text) field.select()
   return field

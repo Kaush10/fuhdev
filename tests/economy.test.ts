@@ -3,7 +3,7 @@ import { achievements, settle } from '../src/data/achievements'
 import { boosts, fmt, gear, pass, routes, tuning } from '../src/data/economy'
 import { tree } from '../src/data/tree'
 import {
-  advance, buyBoost, buyGear, cloutFor, cost, crown, finaleOpen, fresh, hypePercent, link, newGamePlus, passCost, punch,
+  advance, buyBoost, buyGear, cloutFor, cost, crown, finaleOpen, fresh, hypePercent, lineBonus, link, newGamePlus, passCost, punch,
   quote, rates, ready, resting, tier, tiers, transfer, tune, tuneCost, volume, yell,
 } from '../src/game'
 import { playthrough } from './pace'
@@ -135,6 +135,18 @@ describe('three currencies', () => {
     expect(newGamePlus(s)).toBe(true)
     expect(s).toMatchObject({ route: 0, mastery: 1 })
     expect(rates(s).click).toBe(4)
+  })
+  it('quotes the same line multiplier the crew earns with the crown across six laps', () => {
+    const s = fresh()
+    s.relics[crown] = true
+    for (let lap = 0; lap <= 6; lap++) {
+      s.route = 9
+      expect(lineBonus(s, 9)).toBe(1024 * 2 ** lap)
+      expect(rates(s).click).toBe(lineBonus(s, 9) * (lap >= 2 ? 4 : 1) * (lap >= 4 ? 9 : 1))
+      s.beaten = true
+      s.earned = routes[9].fare
+      expect(newGamePlus(s)).toBe(true)
+    }
   })
   it('carries upgrades and gear over only once the Mastery card says so', () => {
     const after = (mastery: number) => {

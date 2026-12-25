@@ -231,6 +231,28 @@ describe('rounds', () => {
     run(3)
     expect(log.at(-1)).toEqual({ type: 'ko', side: 1, time: true, clean: true })
   })
+  it('banks each Endless knockout before a walk-away and carries only your meter to the next bell', () => {
+    const s = fresh()
+    const { m, run } = match('endless', s)
+    for (const [i, rider] of [0, 1, 3, 4, 5, 6, 2].entries()) {
+      expect(m.dev.rider).toBe(rider)
+      m.you.meter = 175
+      m.dev.meter = fullMeter
+      finish(m, 1)
+      run(1)
+      record(s, m)
+      expect(s.endless).toBe(i + 1)
+      run(300)
+      expect([m.you.meter, m.dev.meter]).toEqual([175, 0])
+    }
+    expect([m.dev.rider, m.phase]).toEqual([0, 'unleashed'])
+  })
+  it('ends an Endless double knockout without reviving the player', () => {
+    const { m, run } = match('endless')
+    m.you.health = m.dev.health = 0
+    run(200)
+    expect(m).toMatchObject({ stage: 'over', won: false, cleared: 0 })
+  })
   it('keeps your bruises in Endless and scales the next opponent', () => {
     const { m, run } = match('endless')
     m.you.health = 40
@@ -274,6 +296,31 @@ describe('difficulty tiers', () => {
     expect(rush(1, 'jab', 8)).toEqual([0, 'hurt'])
     expect(rush(2, 'heavy', 0)).toEqual([0, 'launched'])
   })
+  it('lets a second wave stop the rush and a tag break straight through', () => {
+    for (const act of ['super', 'assist'] as const) {
+      const { m, run, close, seen } = match('versus', fresh(), 2)
+      close(1.1)
+      m.you.meter = fullMeter
+      run(1, press(act))
+      run(act === 'assist' ? 9 : m.freeze)
+      run(1, idle, press('heavy'))
+      run(20)
+      expect(seen('shrug')).toBe(act === 'super' ? 1 : 0)
+      expect(m.dev.move).toBeNull()
+      expect(m.dev.health).toBeLessThan(m.dev.max)
+    }
+  })
+  it('leaves a missed rush open to a jab during recovery', () => {
+    const { m, run, close, seen } = match('versus', fresh(), 2)
+    close(5)
+    run(1, idle, press('heavy'))
+    run(27)
+    close()
+    run(1, press('jab'))
+    run(6)
+    expect(seen('shrug')).toBe(0)
+    expect(m.dev.pose).toBe('hurt')
+  })
   it('opens the boss with a Hard win and pays each rung more', () => {
     const s = fresh()
     s.relics[crown] = true
@@ -304,6 +351,22 @@ describe('practice lab', () => {
     expect(m).toMatchObject({ stage: 'fight', clock })
     expect(m.dev.health).toBe(m.dev.max)
     expect(m.you.meter).toBe(fullMeter)
+  })
+  it('resets during a super without carrying hitstop or a buffered attack into the next drill', () => {
+    const { m, run, close } = match('lab')
+    close()
+    run(1, press('jab'))
+    run(24)
+    run(1, press('super'))
+    run(1, press('heavy'))
+    expect(m.freeze).toBeGreaterThan(0)
+    m.reset()
+    expect(m.freeze).toBe(0)
+    expect(m.you).toMatchObject({ combo: 0, dealt: 0, flair: 0, want: null, meter: fullMeter })
+    expect(m.dev.meter).toBe(0)
+    expect(m.best).toBe(1)
+    run(1, press('yell'))
+    expect(m.you.move?.name).toBe('yell')
   })
   it('gives Dev three jobs: stand, guard and fight back', () => {
     const { match: m, brain, think } = startMatch(fresh(), 'lab', 0, 5)

@@ -13,7 +13,7 @@ import { arrival, createArena } from './render/mcdonalds'
 import { portrait, type Expression } from './render/faces'
 import { calm, type Stage } from './render/scene'
 import { save } from './save'
-import { el, label, modal, show } from './ui/dom'
+import { el, label, modal, show, slipDelay } from './ui/dom'
 
 const keys: Record<string, string> = {
   KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyW: 'jump', ArrowUp: 'jump',
@@ -66,7 +66,7 @@ export function createFight(stage: Stage, s: Ride, audio: Audio, leave: () => vo
   const yellButton = el('[data-act="yell"]', root)
   const cut = el('#cut', root)
   const readout = [...root.querySelectorAll('#readout dd')]
-  const [you, foe] = ['you', 'foe'].map((who) => {
+  const corners = ['you', 'foe'].map((who) => {
     const box = el('.corner.' + who, root)
     return {
       face: el<HTMLCanvasElement>('canvas', box).getContext('2d')!,
@@ -111,11 +111,16 @@ export function createFight(stage: Stage, s: Ride, audio: Audio, leave: () => vo
   const up = (name: string) => held.delete(name)
 
   function tune(name: string) {
-    if (match.mode !== 'lab') return
+    if (match.mode !== 'lab' || paused) return
     if (name === 'drill') brain.drill = (brain.drill + 1) % drills.length
     match.reset()
+    arena.reset()
+    hop = false
+    pressed = null
+    cutFor = 0
+    show(cut, false)
     lastHit = ''
-    for (const bar of [you, foe]) bar.linger = 0
+    for (const bar of corners) bar.linger = 0
     audio.play('sfx-ui-click')
   }
 
@@ -148,6 +153,7 @@ export function createFight(stage: Stage, s: Ride, audio: Audio, leave: () => vo
       const { mode, cleared, dev } = match
       if (mode === 'lab') banner('PRACTICE LAB', 0.7, '', 'No clock, no knockouts')
       else if (mode === 'endless') {
+        if (cleared) audio.play('sfx-doors', { gain: 0.6 })
         const fresh = cleared > streak && streak > 0
         banner('CHALLENGER ' + e.round, 1.6, fresh ? 'hot' : '', fresh ? `New best: ${cleared} cleared` : `${roster[dev.rider].name} • ${styles[dev.rider].style}`)
       } else if (e.round >= 3) banner(e.round > 3 ? 'OVERTIME' : 'FINAL ROUND', 1.7, 'hot')
@@ -165,7 +171,7 @@ export function createFight(stage: Stage, s: Ride, audio: Audio, leave: () => vo
       if (mine && e.heavy && match.dev.health > 0) audio.say('dev-fight-hit', 1)
       if (mine) lastHit = `${blowNames[e.by]} ${e.damage.toFixed(1)}`
       if (e.combo > 1 && !calm(s)) {
-        const { children } = [you, foe][e.side].combo
+        const { children } = corners[e.side].combo
         children[0].animate({ transform: [`scale(${e.heavy ? 1.7 : 1.35})`, 'none'] }, { duration: 130, easing: 'ease-out' })
       }
     } else if (e.type === 'block') audio.play('sfx-fight-block', { gain: 0.7 })
@@ -198,19 +204,17 @@ export function createFight(stage: Stage, s: Ride, audio: Audio, leave: () => vo
       audio.play('sfx-fight-ko')
       if (!e.time) audio.say('announcer-ko', 6)
       if (e.side && match.phase === 'unleashed') audio.say('dev-fight-ko', 6, 0.9)
+      if (match.mode === 'endless' && e.side) {
+        record(s, match)
+        save(s)
+      }
       slow = 1.1
     } else if (e.type === 'unleash') {
       banner('HE’S CRASHED OUT', 2, 'hot')
       audio.play('sfx-crashout-boom')
       audio.play('sfx-thunder', { gain: 0.8, delay: 0.3 })
       audio.say('announcer-final', 5, 0.5)
-    } else if (e.type === 'next') {
-      // A streak counts the moment it happens, whatever the tab does next.
-      record(s, match)
-      save(s)
-      audio.play('sfx-doors', { gain: 0.6 })
-    }
-    else if (e.type === 'over') finish()
+    } else if (e.type === 'over') finish()
   }
 
   function finish() {
@@ -242,7 +246,11 @@ export function createFight(stage: Stage, s: Ride, audio: Audio, leave: () => vo
       ${news.length ? `<p class="news">${news.map((text) => `<b>${text}</b>`).join('')}</p>` : ''}
       <dl>${stats.map(([name, value]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join('')}</dl>
       <div class="choices"><button class="cap" data-end="again">${match.won ? 'Run it back' : 'Rematch'}</button><button class="key" data-end="leave">Back on the bus</button></div>`
-    window.setTimeout(() => show(box, true), 1500)
+    window.setTimeout(() => {
+      box.inert = true
+      show(box, true)
+      window.setTimeout(() => (box.inert = false), slipDelay)
+    }, 1500)
   }
   root.addEventListener('click', (e) => {
     const button = (e.target as Element).closest<HTMLElement>('[data-end], [data-lab]')
@@ -269,11 +277,11 @@ export function createFight(stage: Stage, s: Ride, audio: Audio, leave: () => vo
     show('#result', false)
     show('#banner', false)
     show(cut, false)
-    for (const bar of [you, foe]) {
+    for (const bar of corners) {
       bar.trail = 1
       bar.linger = 0
     }
-    label(you.name, badges[s.badge].name)
+    label(corners[0].name, badges[s.badge].name)
     root.dataset.mode = mode
     arena.enter()
     void audio.music('fight')
@@ -290,7 +298,8 @@ export function createFight(stage: Stage, s: Ride, audio: Audio, leave: () => vo
   function hud(dt: number) {
     const { mode, phase, cleared } = match
     root.classList.toggle('arriving', at < arrival)
-    ;[you, foe].forEach((bar, i) => {
+    for (let i = 0; i < corners.length; i++) {
+      const bar = corners[i]
       const f = match.fighters[i]
       const life = f.health / f.max
       // The pale bar shows what the last string cost.
@@ -324,7 +333,7 @@ export function createFight(stage: Stage, s: Ride, audio: Audio, leave: () => vo
         bar.combo.dataset.rank = String(rank)
       } else bar.linger -= dt
       show(bar.combo, bar.linger > 0)
-    })
+    }
     if (mode === 'lab') {
       const { flair, dealt } = match.you
       const rank = rankOf(flair)

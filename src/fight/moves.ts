@@ -66,4 +66,8 @@ export const squadOrder = [2, 1, 3, 5]
 // Style counts variety. A move new to the string is worth three, a repeat one.
 export const ranks = ['VALID', 'COLD', 'COOKING', 'UNHINGED', 'GENERATIONAL']
 const steps = [5, 9, 14, 19, 25]
-export const rankOf = (flair: number) => steps.filter((step) => flair >= step).length
+export function rankOf(flair: number) {
+  let rank = 0
+  while (rank < steps.length && flair >= steps[rank]) rank++
+  return rank
+}

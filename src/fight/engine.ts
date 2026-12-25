@@ -89,7 +89,6 @@ export type FightEvent =
   // `clean` is a round won without a scratch.
   | { type: 'ko'; side: 0 | 1; time: boolean; clean: boolean }
   | { type: 'unleash' }
-  | { type: 'next'; rider: number }
   | { type: 'over'; won: boolean }
 
 export type Stage = 'intro' | 'fight' | 'ko' | 'unleash' | 'over'
@@ -142,10 +141,16 @@ export function createMatch(mode: Mode, crew: Loadout, foeHealth: number, foePow
   }
 
   function reset() {
+    m.freeze = 0
+    if (mode === 'lab') {
+      you.meter = fullMeter
+      dev.meter = 0
+    }
     for (const f of fighters) {
       Object.assign(f, {
         x: f.side ? 1.9 : -1.9, y: 0, vx: 0, vy: 0, face: f.side ? -1 : 1, guard: 100, pose: 'idle', t: 0, move: null, landed: false,
-        stun: 0, safe: 0, slow: 0, want: null, wantFor: 0, jumpFor: 0, combo: 0, comboHold: 0, armor: false, yellWait: 0, tagWait: 90,
+        stun: 0, safe: 0, slow: 0, want: null, wantFor: 0, jumpFor: 0, combo: 0, comboHold: 0, dealt: 0, flair: 0, used: '',
+        armor: false, yellWait: 0, tagWait: mode === 'lab' ? 0 : 90,
       })
       f.health = f.max
     }
@@ -166,7 +171,8 @@ export function createMatch(mode: Mode, crew: Loadout, foeHealth: number, foePow
   function pose(f: Fighter, next: Pose) {
     f.pose = next
     f.t = 0
-    if (next !== 'attack') f.move = null
+    f.move = null
+    f.armor = false
   }
   const other = (f: Fighter) => fighters[1 - f.side]
   const fill = (f: Fighter, amount: number) => (f.meter = Math.min(fullMeter, f.meter + amount * (f.side ? 1 : crew.meter)))
@@ -183,7 +189,7 @@ export function createMatch(mode: Mode, crew: Loadout, foeHealth: number, foePow
     f.landed = false
     f.want = null
     f.jumpFor = 0
-    f.armor = !!f.side && tier === boss && act === 'heavy'
+    f.armor = !!f.side && tier === boss && f.move.name === 'heavy'
     if (act === 'super') {
       f.meter = 0
       f.safe = 40
@@ -291,8 +297,11 @@ export function createMatch(mode: Mode, crew: Loadout, foeHealth: number, foePow
     // Nobody goes down in the lab.
     to.health = Math.max(mode === 'lab' ? 1 : 0, to.health - damage)
     from.dealt += damage
-    from.flair += from.used.includes(by) ? 1 : 3
-    from.used += by + ' '
+    if (from.used.includes(by)) from.flair++
+    else {
+      from.flair += 3
+      from.used += by + ' '
+    }
     fill(from, 7 + blow.damage * 0.8)
     fill(to, 4 + blow.damage * 0.5)
     m.freeze = blow.stop
@@ -302,7 +311,7 @@ export function createMatch(mode: Mode, crew: Loadout, foeHealth: number, foePow
       m.rank = Math.max(m.rank, rankOf(from.flair))
     }
     // Full aura shrugs off one light hit on the way in. A heavy, a guard or a roll still answers it.
-    if (to.armor && to.pose === 'attack' && blow.stop < big && to.health > 0) {
+    if (to.armor && blow.stop < big && to.health > 0) {
       to.armor = false
       events.push({ type: 'shrug', side: to.side, x, y })
       return true
@@ -386,6 +395,7 @@ export function createMatch(mode: Mode, crew: Loadout, foeHealth: number, foePow
       f.vx = f.face * Math.min(0.14, Math.max(0, (foe.x - f.x) * f.face - 1))
     const on = f.t >= move.startup && f.t < move.startup + move.active
     if (f.t === move.startup) {
+      f.armor = false
       if (move.name === 'yell') shoot(f)
       else if (move.name === 'assist') call(f)
     }
@@ -515,24 +525,22 @@ export function createMatch(mode: Mode, crew: Loadout, foeHealth: number, foePow
     const winner = other(loser)
     const clean = winner.health >= winner.max
     if (clean && loser.side) m.clean++
+    if (mode === 'endless' && loser.side) m.cleared++
     events.push({ type: 'ko', side: loser.side, time, clean })
   }
   function settle() {
-    const lost = you.health < dev.health
+    const lost = you.health === 0 || you.health < dev.health
     if (mode === 'endless') {
       if (lost) return over(false)
-      m.cleared++
       m.round++
       // The next one walks over from the curb while you catch your breath.
       dev.rider = [0, 1, 3, 4, 5, 6, 2][m.cleared % 7]
       dev.max = foeHealth * (1 + 0.12 * m.cleared)
       m.foePower = foePower * (1 + 0.07 * m.cleared)
-      const { health, meter } = you
+      const { health } = you
       reset()
       you.health = Math.min(you.max, health + you.max * 0.3)
-      you.meter = meter
       dev.meter = 0
-      events.push({ type: 'next', rider: dev.rider })
       return open(m.cleared % 7 === 0 ? 'unleashed' : m.cleared > 2 ? 'squad' : 'solo')
     }
     // Match point against Dev is where he loses it. He gets up once, unleashed, before it counts.

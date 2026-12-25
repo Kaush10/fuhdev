@@ -167,7 +167,7 @@ export function stampCount(s: Ride) {
 export const hypePercent = (s: Ride) => 2 * s.honors
 const hype = (s: Ride) => (1 + hypePercent(s) / 100) * (1 + stampCount(s) / 100)
 // Every line out pays double, and a finished campaign doubles everything after it.
-const lineBonus = (s: Ride) => 2 ** s.route * 2 ** s.mastery * (s.relics[crown] ? 2 : 1)
+export const lineBonus = (s: Ride, route = s.route) => 2 ** (route + s.mastery) * (s.relics[crown] ? 2 : 1)
 const passLevel = (s: Ride, i: number) => pass[i].step ** s.pass[i]
 
 // A kid in the role that suits them is worth half as much again.

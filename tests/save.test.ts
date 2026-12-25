@@ -40,19 +40,14 @@ describe('older rides', () => {
     expect(state).toMatchObject({ yells: 15, mute: true, peak: 42 })
     expect(state.owned[0]).toBe(1)
   })
-  it('walks every schema from v1 up through the same door', () => {
-    const v6 = json('v6.json')
-    const drop = (from: object, ...keys: string[]) => Object.fromEntries(Object.entries(from).filter(([k]) => !keys.includes(k)))
-    const v4 = { ...drop(v6, 'counters', 'bestGroove', 'allProps', 'purist'), version: 4 }
-    const v3 = { ...drop(v4, 'lapTime', 'encore', 'pull', 'bass', 'glance'), version: 3 }
-    const v2 = { ...drop(v3, 'mostGenerators'), version: 2 }
-    const v1 = { ...drop(v2, 'version', 'echoes', 'bestEcho', 'sneaks', 'perks', 'levels', 'storm'), bought: v6.bought.slice(0, 35) }
-    for (const old of [v1, { ...v1, version: 1 }, v2, v3, v4, v6, json('v7.json')]) {
-      const { state, valid } = load(JSON.stringify(old), 0)
-      expect(valid).toBe(true)
-      expect(state).toMatchObject({ yells: old.yells, total: old.total, version: 8 })
-      expect(parse(JSON.stringify(state))).toEqual(state)
-    }
+  it.each([1, 2, 3, 4, 5, 6, 7])('upgrades and reopens a save written by v%i', (version) => {
+    const raw = fixture(`v${version}.json`)
+    const old = JSON.parse(raw)
+    const { state, valid } = load(raw, old.saved)
+    expect(valid).toBe(true)
+    expect(state).toMatchObject({ yells: old.yells, total: old.total, aura: old.aura, version: 8 })
+    expect(state.owned.slice(0, old.owned.length)).toEqual(old.owned)
+    expect(parse(JSON.stringify(state))).toEqual(state)
   })
   it.each(['v2.0.json', 'v2.1.json'])('carries every field of a real %s ride across untouched', (name) => {
     const old = json(name)

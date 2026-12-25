@@ -164,14 +164,16 @@ export function figure(parent: T.Object3D, i: number, joints: T.Group[]) {
       body.position.set(0, hip - 0.9, 0)
       body.rotation.set(now[1], now[2], now[3] + sway)
       head.rotation.set(now[4] - now[1] * 0.5, -now[2] * 0.7, -sway * 0.6)
-      arms.forEach(({ upper, lower, hand, shoulder }, n) => {
+      for (let n = 0; n < arms.length; n++) {
+        const { upper, lower, hand, shoulder } = arms[n]
         const at = hands + n * 3
         a.set(now[at], (now[at + 1] * h) / 0.745, now[at + 2])
         limb(upper, lower, shoulder, a, 0.42, elbows[n])
         hand.position.copy(a)
         hand.rotation.x = -0.4
-      })
-      legs.forEach(({ side, thigh, shin, foot }, n) => {
+      }
+      for (let n = 0; n < legs.length; n++) {
+        const { side, thigh, shin, foot } = legs[n]
         const swing = stride ? Math.sin(stride + n * Math.PI) : 0
         const up = now[feet + n * 2] + (stride ? Math.max(0, Math.cos(stride + n * Math.PI)) * 0.2 : 0)
         a.set(side * 0.18, hip - 0.86, 0)
@@ -179,7 +181,7 @@ export function figure(parent: T.Object3D, i: number, joints: T.Group[]) {
         limb(thigh, shin, a, b, leg, knees[n])
         foot.position.set(b.x, b.y - 0.06, b.z)
         foot.rotation.x = up > 0.3 ? 0.4 : 0
-      })
+      }
     },
   }
 }

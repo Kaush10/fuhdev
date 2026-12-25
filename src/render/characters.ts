@@ -3,6 +3,7 @@ import { earbuds, viewfinder } from './gear'
 import { clapback, glare, huddle, type Duel } from '../counterplay'
 import { roster, type Rider } from '../data/roster'
 import { box, group, rig, weld } from './blocks'
+import type { Shot } from './bus'
 import type { Moment } from './effects'
 import { devFaces, type Expression } from './faces'
 import { backpack, faceCell, headOf, loadoutProps, seatedLegs, segment, sheet, sleeves, torso } from './wardrobe'
@@ -271,6 +272,7 @@ function arm(
 
 export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<typeof banter>, duel: Pick<Duel, 'active'>) {
   let lean = 0,
+    peek = 0,
     reaction = -1,
     remaining = 0,
     duck = 0,
@@ -494,6 +496,19 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
         head.rotation.x = -0.06 - acting.lean * 0.24
         head.rotation.y *= 1 - acting.lean
       }
+      if (front) {
+        // From the back seat, Jay and Cam lean around the other two to answer Dev.
+        if (i < 9) {
+          body.position.x = Math.sign(x) * peek * 0.26
+          body.position.z = peek * 0.18
+          body.position.y += peek * 0.21
+          body.rotation.z -= Math.sign(x) * peek * 0.35
+          body.rotation.x += peek * (0.18 - body.rotation.x * 0.6)
+          head.rotation.z = Math.sign(x) * peek * 0.27
+        }
+        if (!spooked) head.rotation.y = T.MathUtils.lerp(head.rotation.y, -Math.sign(x) * (i < 9 ? 0.65 : 0.28), peek)
+        head.rotation.x -= peek * (body.rotation.x + 0.12)
+      }
       if (acting.stunned && front) {
         head.rotation.set(-0.06, 0, Math.sin(t * 31 + i) * 0.014)
         body.position.y = 0.71
@@ -554,7 +569,7 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
                   ? 'idle'
                   : 'smirk'
       const blink = (t + i * 0.795) % 4.13 < (dev && phase === 0 ? 0.24 : 0.102)
-      cast.cell(face, ...faceCell(i, expression, look, blink && !acting.stunned))
+      faceCell(cast, face, i, expression, look, blink && !acting.stunned)
       act.casual = casual
       act.point = dev ? point : 0
       act.huddle = front ? 0 : close
@@ -595,7 +610,8 @@ export function characters(bus: T.Group, scene: T.Scene, speech: ReturnType<type
   }
   const ease = (value: number, on: boolean, dt: number, rise: number, fall: number) =>
     Math.max(0, Math.min(1, value + dt * (on ? rise : -fall)))
-  function animate(m: Moment, s: Ride, back: boolean, casual: boolean, outside: boolean, acting: Acting) {
+  function animate(m: Moment, s: Ride, { rear: back, outside, ahead }: Shot, casual: boolean, acting: Acting) {
+    peek = ease(peek, ahead && !acting.stunned && !acting.lean && !casual, m.dt, 5, 7)
     lean = ease(lean, outside, m.dt, 5, 7)
     remaining = Math.max(0, remaining - m.dt)
     duck = ease(duck, duel.active === 2, m.dt, 2.9, 6.2)
