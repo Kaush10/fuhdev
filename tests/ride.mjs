@@ -385,10 +385,14 @@ const scenarios = {
       await r.press('5')
       await r.wait(550)
       await r.press('Space')
+      // Measure both while the number is still rising, on the same frame.
+      const clearance = await r.page.waitForFunction(() => {
+        const gain = document.querySelector('#burst b:last-child')
+        const echo = document.querySelector('#echo')
+        if (gain && !echo.hidden) return { gap: echo.getBoundingClientRect().top - gain.getBoundingClientRect().bottom }
+      })
+      assert.ok((await clearance.jsonValue()).gap >= 0, 'Echo covers the Aura gain')
       await r.wait(120)
-      const gain = await r.page.locator('#burst b:last-child').boundingBox()
-      const echo = await r.page.locator('#echo').boundingBox()
-      assert.ok(gain.y + gain.height <= echo.y, 'Echo covers the Aura gain')
       await r.shot(`line-${route}-crew-${size}`)
       await r.press('2')
       await r.wait(500)
