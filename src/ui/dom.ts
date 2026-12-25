@@ -24,6 +24,7 @@ export type Ticket = {
   // Shows the save box: `text` fills it, an empty string leaves it open for a paste.
   text?: string
 }
+let slipTimer = 0
 // Returns the save box, so an import can read what was pasted.
 export function modal({ title, value, body, confirm, accept, decline, cancel, dismiss, color, text }: Ticket) {
   const dialog = el<HTMLDialogElement>('dialog')
@@ -49,6 +50,15 @@ export function modal({ title, value, body, confirm, accept, decline, cancel, di
   dialog.oncancel = () => {
     dismiss?.()
   }
+  // A yell already on its way down would answer a slip nobody has read yet.
+  const buttons = [el<HTMLButtonElement>('#confirm'), el<HTMLButtonElement>('#cancel')]
+  const arm = (on: boolean) => buttons.forEach((button) => (button.disabled = !on))
+  arm(false)
+  clearTimeout(slipTimer)
+  slipTimer = window.setTimeout(() => {
+    arm(true)
+    if (field.hidden) buttons[0].focus()
+  }, 400)
   if (!dialog.open) dialog.showModal()
   if (text) field.select()
   return field

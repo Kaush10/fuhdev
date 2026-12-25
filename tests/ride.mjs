@@ -543,13 +543,12 @@ const scenarios = {
     await r.click('[data-go="gauntlet"]')
     await r.click('[data-do="challenge"][data-arg="1"]')
     await r.see('#run', '45s')
-    // Five off-beat yells end a Rhythm Lockdown. On a busy machine one can arrive late and land on the next beat.
-    for (let i = 0; i < 12 && !(await r.page.evaluate(() => document.querySelector('dialog').open)); i++) {
-      await r.page.waitForFunction(() => document.querySelector('#yell').classList.contains('beat'))
-      await r.page.waitForFunction(() => !document.querySelector('#yell').classList.contains('beat'))
-      await r.wait(60)
+    // Five off-beat yells end a Rhythm Lockdown. The next one is already coming and must not answer the slip.
+    for (let i = 0; i < 40 && !(await r.page.evaluate(() => document.querySelector('dialog').open)); i++) {
       await r.press('Space')
+      await r.wait(50)
     }
+    await r.press('Space')
     await r.see('dialog', 'Off the beat')
     await r.shot('challenge-lost')
     await r.click('#confirm')
