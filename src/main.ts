@@ -5,6 +5,7 @@ import './styles/hub.css'
 import './styles/arena.css'
 import type { FightScreen } from './arena'
 import { audioEngine } from './audio/engine'
+import { connect } from './cloud'
 import { boosts, finale, fmt, gear, routes } from './data/economy'
 import type { Mode } from './fight/engine'
 import { advance, canBoost, canTune, finaleOpen, fresh, newGamePlus, ready, settings, transfer, tuneCost, type Ride } from './game'
@@ -23,7 +24,9 @@ type Screen = 'title' | 'intro' | 'ride' | 'fight'
 // Seconds into the cold open when the front seats get their turn.
 const answerAt = 4.35
 
-const { state: s, seconds, offline } = restore()
+const opened = restore()
+const s = opened.state
+let { seconds, offline: away } = opened
 const stage = createStage(el('#bus'), el('#comic'), s)
 el('h1').innerHTML = logo
 if (stage) play(stage)
@@ -40,7 +43,6 @@ function play(stage: Stage) {
   let screen: Screen = 'title',
     shut = false,
     fight: FightScreen | undefined,
-    away = offline,
     introAt = 0,
     introStep = 0,
     rolling = false,
@@ -116,12 +118,23 @@ function play(stage: Stage) {
       return false
     }
     away = 0
+    seat(next)
+    return true
+  }
+  function seat(next: Ride) {
     Object.assign(s, next)
     ride.reset()
     stage.resize()
     audio.mix()
     preferences()
-    return true
+  }
+  // Another device rode on. Its rides are in the slots by now.
+  function pickUp() {
+    const next = restore()
+    seconds = next.seconds
+    away = next.offline
+    seat(next.state)
+    go('title')
   }
 
   /* Getting on */
@@ -385,6 +398,8 @@ function play(stage: Stage) {
     requestAnimationFrame(frame)
   }
   show('#playtest', playtesting())
+  // A playtest never meets the account, so it can neither read nor write a real ride.
+  if (!playtesting()) connect(pickUp).mountAccountBadge(el('#account'), { accent: '#ffd23c', align: 'right' })
   preferences()
   ride.reset()
   refreshTitle()

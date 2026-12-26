@@ -15,7 +15,7 @@ import { portrait, devFaces } from './render/faces'
 import { calm, cameras, createBus, type Corner, type Stage } from './render/scene'
 import { beatWindow, echoWindow, grooveChain, onBeat } from './rhythm'
 import { lap, stops } from './route'
-import { save } from './save'
+import { keep, save } from './save'
 import { collect, starsFor, trial, type Kind, type Trial } from './trials'
 import { css, el, label, modal, show, toast } from './ui/dom'
 
@@ -588,8 +588,10 @@ export function createRide(stage: Stage, s: Ride, audio: Audio, host: Host) {
       const idle = Math.min(dt, 0.25)
       if (live) {
         advance(s, dt)
+        // Back after a while. Give the cloud a moment to hand over a newer ride before saving this one.
+        if (dt > 5) savedAt = now
         if (now - savedAt > 5000) {
-          if (!save(s)) toast('Storage unavailable • playing without saves')
+          if (!keep(s)) toast('Storage unavailable • playing without saves')
           savedAt = now
         }
         if (!host.busy()) step(idle)
