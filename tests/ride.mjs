@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { chromium, webkit } from 'playwright'
 import { preview } from 'vite'
+import { account, connect, store } from './cloud.mjs'
 
 // npm run qa -- [engine] [scenario]
 const [onlyEngine, onlyScenario] = process.argv.slice(2)
@@ -167,10 +168,13 @@ async function board(browser, engine, hasTouch = false) {
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && errors.push(m.text().slice(0, 300)))
   page.on('response', (r) => r.status() >= 400 && errors.push(r.status() + ' ' + r.url()))
   await page.addInitScript(passenger)
+  const api = account()
+  await connect(page, api)
   await page.goto(url)
   await page.waitForFunction(() => document.querySelector('#db').textContent === '32')
   const rider = {
     page,
+    api,
     engine,
     errors,
     size: (name) => page.setViewportSize(sizes[name]),
@@ -215,7 +219,7 @@ async function board(browser, engine, hasTouch = false) {
         if (gl?.getError()) return 'WebGL error'
         const boxes = [
           ...document.querySelectorAll(
-            '#line,.plate,footer>button,#view,#yell,#tactic,#gate,#run,#strikes,#echo,#lungs,#award,#toast,#buff,#prize,#caption,#event[data-bonus="2"],h1,#menu,#skip,#answer,#playtest,.corner,#clock,#pause,#banner,#cut,#readout dl,#readout button,#warning,#pad,#strikes-pad>button,.combo,#hurry,#result,#bar>*,#hub nav button',
+            '#line,.plate,footer>button,#view,#yell,#tactic,#gate,#run,#strikes,#echo,#lungs,#award,#toast,#buff,#prize,#caption,#event[data-bonus="2"],h1,#menu,#account,#skip,#answer,#playtest,.corner,#clock,#pause,#banner,#cut,#readout dl,#readout button,#warning,#pad,#strikes-pad>button,.combo,#hurry,#result,#bar>*,#hub nav button',
           ),
         ]
           .filter((node) => node.checkVisibility({ visibilityProperty: true }))
@@ -276,7 +280,7 @@ const starter = [6, 6, 5, 4, 3, 2, 1]
 
 // Each runs in its own browser tab. A second argument means one tab per variant.
 const everySize = Object.keys(sizes)
-const variants = { intro: everySize, lines: everySize, hub: everySize, driver: everySize, sparring: everySize, cameras: everySize, lab: everySize, reduced: everySize, playtest: everySize, arcade: ['hard', 'boss', 'endless'] }
+const variants = { intro: everySize, lines: everySize, hub: everySize, driver: everySize, sparring: everySize, cameras: everySize, lab: everySize, reduced: everySize, playtest: everySize, cloud: everySize, arcade: ['hard', 'boss', 'endless'] }
 const scenarios = {
   async intro(r, size) {
     await r.size(size)
@@ -889,7 +893,9 @@ const scenarios = {
       await same('after leaving ' + go)
     }
 
-    // The address opens it.
+    // The address opens it, and leaves the account out of it even for a player who is signed in.
+    r.api.signedIn = true
+    r.api.log.length = 0
     await r.page.goto(url + '?playtest=1')
     await title()
     assert.equal(await r.page.locator('#mix').getAttribute('aria-pressed'), 'true')
@@ -923,6 +929,9 @@ const scenarios = {
     await r.page.locator('[data-do="playtest"]').scrollIntoViewIfNeeded()
     await r.shot('playtest-setup-' + size)
     await same('while riding')
+    assert.deepEqual(r.api.log, [], 'a playtest never calls the cloud')
+    assert.equal(await r.page.locator('#account > *').count(), 0)
+    r.api.signedIn = false
 
     // The switch in Setup closes it, and opens it again.
     await r.click('[data-do="playtest"]')
@@ -947,6 +956,106 @@ const scenarios = {
     const mine = await r.state(key + '.2')
     assert.deepEqual([mine.yells, mine.route, mine.mute, mine.relics.some(Boolean)], [13, 0, true, false])
     assert.equal(await r.page.evaluate(() => localStorage.getItem('fuhdev.ride.v1')), v7)
+  },
+
+  async cloud(r, size) {
+    const { api, page } = r
+    const second = key + '.2'
+    const badge = (name) => page.locator('#account').getByRole('button', { name })
+    const chooser = page.getByRole('dialog', { name: 'Which save do you want to keep?' })
+    const cloud = (k = key) => api.save?.payload[k]
+    const until = async (what, done) => {
+      for (let i = 0; i < 100 && !(await done()); i++) await r.wait(100)
+      assert.ok(await done(), what)
+    }
+    const line = (route) => ({ ...r.fresh, intro: true, route, stars: r.fresh.stars.map((n, i) => Number(i < route)) })
+    await r.size(size)
+
+    // A guest with two rides sends nothing.
+    await page.reload()
+    await page.evaluate(([k, ride]) => localStorage.setItem(k, ride), [second, JSON.stringify(line(6))])
+    await r.seed({ route: 3, stars: [1, 1, 1] }, 0, false)
+    await badge('Sign in').waitFor()
+    await r.shot('cloud-guest-' + size)
+    assert.deepEqual(new Set(api.log), new Set(['GET /auth/session']))
+
+    // Signing in sends both, and riding keeps the cloud up to date without another word.
+    api.signedIn = true
+    await page.reload()
+    await badge('Player One').waitFor()
+    await until('both rides went up', () => cloud(second))
+    assert.deepEqual([cloud().route, cloud(second).route], [3, 6])
+    await r.click('#hop')
+    for (let i = 0; i < 3; i++) {
+      await r.press('Space')
+      await r.wait(300)
+    }
+    // Leaving mid-ride saves twice on the way out. It still comes back in step.
+    await page.reload()
+    await badge('Player One').waitFor()
+    await until('the ride went up on the way out', async () => cloud().yells === (await r.state()).yells && cloud().yells >= 3)
+    assert.equal(await chooser.count(), 0)
+    if (size === 'desktop') await badge('Player One').click()
+    else await badge('Player One').tap()
+    await badge('Sign out').waitFor()
+    await r.wait(300)
+    await r.shot('cloud-synced-' + size)
+    await badge('Player One').click()
+
+    // A new device picks it all up.
+    const other = await page.context().browser().newPage()
+    await other.addInitScript(passenger)
+    await connect(other, api)
+    await other.goto(url)
+    await other.locator('#progress').filter({ hasText: '13 SILVER' }).waitFor()
+    assert.equal(await other.evaluate((k) => JSON.parse(localStorage.getItem(k)).route, second), 6)
+    await other.close()
+
+    // Another device rides on while this tab waits, mid-ride. Coming back swaps its ride in.
+    const show = (state) => page.evaluate((state) => {
+      Object.defineProperty(document, 'visibilityState', { value: state, configurable: true })
+      Object.defineProperty(document, 'hidden', { value: state === 'hidden', configurable: true })
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
+    }, state)
+    await r.click('#hop')
+    await r.see('#yell')
+    await show('hidden')
+    await until('the ride went up before the tab slept', async () => cloud().saved === (await r.state()).saved)
+    await until('the session was recorded', () => api.stats)
+    assert.equal(api.stats.summary.label.split(',')[0], 'Line 4 of 10')
+    store(api, { ...api.save.payload, [key]: line(7) }, 8)
+    await show('visible')
+    await r.see('#progress', '220 ILLINI LIMITED')
+    assert.equal((await r.state()).route, 7)
+    assert.equal(await chooser.count(), 0)
+
+    // Both rode on. The bus keeps moving until the player picks, and the choice goes back to the stop.
+    await r.click('#hop')
+    store(api, { ...api.save.payload, [key]: line(8) }, 8)
+    await r.press('Space')
+    await show('hidden')
+    await show('visible')
+    await chooser.waitFor()
+    await r.wait(400)
+    await page.screenshot({ path: `${directory}/${r.engine}-cloud-conflict-${size}@2x.png` })
+    assert.deepEqual([(await r.state()).route, cloud().route], [7, 8])
+    await chooser.getByRole('button', { name: 'Keep cloud save' })[size === 'desktop' ? 'click' : 'tap']()
+    await r.see('#progress', '1 YELLOW')
+    assert.deepEqual([(await r.state()).route, cloud().route], [8, 8])
+
+    // With no API there is no badge, and the ride goes on.
+    api.online = false
+    await page.reload()
+    await r.click('#hop')
+    await r.press('Space')
+    await r.click('#shop')
+    await r.tab('setup')
+    await r.click('[data-do="home"]')
+    await r.see('#progress', '1 YELLOW')
+    assert.equal(await badge(/./).count(), 0)
+    // The browser itself reports the refused upload and the missing API. Nothing else went wrong.
+    assert.deepEqual(r.errors.filter((e) => !/^409 .*\/api\/saves\/fuhdev$|^Failed to load resource|access control checks/.test(e)), [])
+    r.errors.length = 0
   },
 
   async saves(r) {
@@ -1013,6 +1122,7 @@ async function boundaries(browser) {
   const page = await browser.newPage({ viewport: sizes.phone })
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
+  await connect(page)
   await page.addInitScript(() => {
     for (const name of ['getItem', 'setItem']) Storage.prototype[name] = () => { throw new DOMException('denied') }
     window.AudioContext = class { constructor() { throw new Error('no device') } }

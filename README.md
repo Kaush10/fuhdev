@@ -68,13 +68,17 @@ Finish the map and you can start **New Game+**: double Aura, tougher bosses and 
 
 ## Saves
 
-The ride saves in this browser and earns up to eight hours while you are away. Saves from v1 through v7, 2.0 and 2.1 carry over. To change devices, export in **Setup** and paste the text into Import on the other one.
+The ride saves in this browser and earns up to eight hours while you are away. Saves from v1 through v7, 2.0 and 2.1 carry over.
+
+Sign in on the title screen and all three rides follow you to your other devices. If two devices have both moved on, the game asks which rides to keep, and the bus keeps going until you answer. Guests, and players with no connection, save in the browser alone. The badge stays off the title until the account service answers. You can also export in **Setup** and paste the text into Import on another device.
+
+`src/kslop/` is a built copy of the kslop SDK. Do not edit it here. `src/cloud.ts` is the only file that uses it.
 
 ## Playtest
 
 Add `?playtest=1` to the address, or turn on **Playtest Mode** in **Setup**. You get a spare ride with every line, fight, upgrade and Mastery punch open. The title screen puts Final Stop, all three rematches, Endless, the Practice Lab and each of the ten lines one press away. A yellow **PLAYTEST** tab stays on the left edge while you play.
 
-The spare ride lives in memory and nothing writes to your saves. Reload for a fresh one. Exit from the title or Setup and your own ride is where you left it.
+The spare ride lives in memory and nothing writes to your saves, on this device or in the cloud. A playtest never contacts the account service. Reload for a fresh one. Exit from the title or Setup and your own ride is where you left it.
 
 ## Develop
 
@@ -90,7 +94,7 @@ Use Node 24. Run `npm ci`, then `npm run dev`. The browser needs WebGL 2.
 
 ## Verify
 
-Run `npm run typecheck`, `npm test` and `npm run build`. For the browser pass, run `npx playwright install chromium webkit` once, then `npm run qa`. It plays the production build in both engines at 1440 × 900, 390 × 844 and 320 × 568 on a 2× display: cold open, hub, bosses, challenges, transfer, fights, the Lab, finale and saves. Any console error or warning, failed request, WebGL error or overlapping control fails it. `npm run qa -- webkit finale` runs one part.
+Run `npm run typecheck`, `npm test` and `npm run build`. For the browser pass, run `npx playwright install chromium webkit` once, then `npm run qa`. It plays the production build in both engines at 1440 × 900, 390 × 844 and 320 × 568 on a 2× display: cold open, hub, bosses, challenges, transfer, fights, the Lab, finale, saves and cloud saves against an account service in memory. Any console error or warning, failed request, WebGL error or overlapping control fails it. `npm run qa -- webkit finale` runs one part.
 
 Frame pacing runs last with nothing else on the display. Each of ten views records 360 frames at all three sizes. The median of all 121 overlapping 240-frame spans must be at least 60 FPS, and no frame may take longer than 22 ms. The 95th percentile must stay within 16.8 ms in Chromium and 20 ms in WebKit. Close other heavy apps first. The run saves 2× captures and a timing report.
 

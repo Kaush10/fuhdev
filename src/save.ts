@@ -9,8 +9,8 @@ import { stops } from './route'
 
 export const saveKey = 'fuhdev.ride.v1'
 export const slots = 3
-const slotKey = 'fuhdev.slot'
-const keyFor = (slot: number) => (slot ? saveKey + '.' + (slot + 1) : saveKey)
+export const slotKey = 'fuhdev.slot'
+export const keyFor = (slot: number) => (slot ? saveKey + '.' + (slot + 1) : saveKey)
 
 // The storage layout v7 wrote. v1 to v6 rides are brought up to it before the move to 2.0.
 const legacy = {
@@ -205,16 +205,24 @@ function write(key: string, value: string) {
     return false
   }
 }
+let tell = () => {}
+export const onSave = (then: () => void) => (tell = then)
 export const useSlot = (slot: number) => write(slotKey, String(slot))
 export function restore() {
   const own = load(readSlot(activeSlot()), Date.now())
   return playtesting() ? { state: unlocked(own.state), offline: 0, seconds: 0, valid: true } : own
 }
-export function save(s: Ride, slot = activeSlot()) {
+// This device alone. The bus does this every few seconds, too often for the cloud.
+export function keep(s: Ride, slot = activeSlot()) {
   const saved = Date.now()
   if (!write(keyFor(slot), JSON.stringify({ ...s, saved }))) return false
   s.saved = saved
   return true
+}
+export function save(s: Ride, slot?: number) {
+  const kept = keep(s, slot)
+  if (kept) tell()
+  return kept
 }
 
 export function switchSlot(current: Ride, next: Ride, slot: number) {

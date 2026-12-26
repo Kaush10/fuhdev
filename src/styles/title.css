@@ -1,6 +1,6 @@
 /* Title: the logo, one big door, and the departures board under it. */
-body:not([data-screen='title']) :is(#title, #city),
-body.browsing :is(#title, #city),
+body:not([data-screen='title']) :is(#title, #account, #city),
+body.browsing :is(#title, #account, #city),
 body:not([data-screen='intro']) #intro,
 body:not([data-screen='fight']) #arena {
   display: none;
@@ -108,6 +108,12 @@ body:not([data-screen='fight']) #arena {
   color: var(--ink);
   text-align: center;
 }
+#account {
+  position: absolute;
+  z-index: 4;
+  right: max(env(safe-area-inset-right), var(--pad));
+  top: max(env(safe-area-inset-top), var(--pad));
+}
 #city {
   position: absolute;
   right: var(--pad);
@@ -176,6 +182,12 @@ body:not([data-screen='fight']) #arena {
   }
   #city {
     display: none;
+  }
+}
+/* On a tall phone the logo fills the width, so it drops below the account badge. */
+@container (aspect-ratio < 0.58) {
+  #title h1 {
+    top: calc(max(env(safe-area-inset-top), var(--pad)) + 46px);
   }
 }
 @container (max-height: 600px) and (aspect-ratio < 1) {
