@@ -1,6 +1,7 @@
 import { channels } from '../audio/clips'
 import { fmt, routes } from '../data/economy'
 import { fresh, type Ride } from '../game'
+import { playtesting, setPlaytest } from '../playtest'
 import { calm } from '../render/scene'
 import { activeSlot, load, readSlot, slots } from '../save'
 import { modal } from '../ui/dom'
@@ -48,9 +49,11 @@ export function setup(s: Ride, host: Host, redraw: () => void): Tab {
       <div class="tools">${segment('size', ['320p PS1', '480p Crisp', '720p Clean'], sizes.indexOf(s.resolution), 'Resolution')}</div>
       <div class="options two">${toggle('dither', s.dither, 'Dither', '4×4 Bayer, like the good old days')}
         <label class="slide"><b>Screen shake</b><input type="range" min="0" max="100" value="${s.shake}" data-shake aria-label="Screen shake"/><output>${s.shake}%</output></label></div>
+      <h4>Playtest</h4>
+      <div class="options">${toggle('playtest', playtesting(), 'Playtest Mode (Unlock All)', playtesting() ? 'Turn off to go back to your own ride.' : 'Every line, fight and upgrade, on a spare ride.')}</div>
       <h4>Save slots</h4>
-      <div class="slots">${Array.from({ length: slots }, (_, i) => slot(i)).join('')}</div>
-      <div class="choices">${press('export', 0, 'Export save', 'class="buy"')}${press('import', 0, 'Import save', 'class="buy"')}</div>
+      ${playtesting() ? `<p class="note">Your three slots are parked. Nothing in this mode is saved.</p>` : `<div class="slots">${Array.from({ length: slots }, (_, i) => slot(i)).join('')}</div>
+      <div class="choices">${press('export', 0, 'Export save', 'class="buy"')}${press('import', 0, 'Import save', 'class="buy"')}</div>`}
       <h4>Ride</h4>
       <div class="choices">${press('intro', 0, 'Replay Intro', 'class="buy"')}${press('home', 0, 'Main menu', 'class="buy"')}</div>
       <dl class="moves"><div><dt>Yell</dt><dd>Space or tap</dd></div><div><dt>Mega</dt><dd>Hold, release in green</dd></div><div><dt>Hub</dt><dd>M or Tab</dd></div><div><dt>Cameras</dt><dd>1 to 5</dd></div><div><dt>Postcard</dt><dd>P</dd></div><div><dt>Back</dt><dd>Esc</dd></div></dl>`,
@@ -94,6 +97,7 @@ export function setup(s: Ride, host: Host, redraw: () => void): Tab {
         host.changed('click')
         redraw()
       },
+      playtest: () => setPlaytest(!playtesting()),
       slot(arg) {
         const i = Number(arg)
         const { state, valid } = load(readSlot(i), Date.now())

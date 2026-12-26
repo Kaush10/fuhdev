@@ -21,6 +21,8 @@ export type Host = {
   changed: (noise?: 'buy' | 'upgrade' | 'unlock' | 'click') => void
   begin: (kind: Kind) => void
   fight: (mode: Mode, tier?: number) => void
+  // Straight to any line. Playtest only.
+  ride: (route: number) => void
   transfer: () => void
   mastery: () => void
   // Swaps in another ride, optionally from another slot.

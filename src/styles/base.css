@@ -184,6 +184,28 @@ body {
     0 0 0 3px var(--case);
 }
 
+/* A tab on the left edge, clear of every control. The title says it on the board instead. */
+#playtest {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  top: 47%;
+  padding: 9px 4px 9px 3px;
+  translate: 0 -50%;
+  background: var(--stop);
+  box-shadow: 0 0 0 3px var(--case);
+  color: var(--ink);
+  font: 400 17px/1 var(--led);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  writing-mode: vertical-rl;
+  rotate: 180deg;
+  pointer-events: none;
+}
+[data-screen='title'] #playtest {
+  display: none;
+}
+
 /* Subtitles. Each screen says where they sit. */
 #caption {
   position: absolute;

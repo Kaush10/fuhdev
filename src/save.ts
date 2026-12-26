@@ -4,6 +4,7 @@ import { settle } from './data/achievements'
 import { pass, routes, tuning } from './data/economy'
 import { badges } from './data/badges'
 import { advance, cloutFor, crown, fresh, recordGear, type Ride } from './game'
+import { playtesting, unlocked } from './playtest'
 import { stops } from './route'
 
 export const saveKey = 'fuhdev.ride.v1'
@@ -194,23 +195,25 @@ export function activeSlot() {
     return 0
   }
 }
-export function useSlot(slot: number) {
+// Every write goes through here. A playtest ride lives in memory, so none of the real slots can change under it.
+function write(key: string, value: string) {
+  if (playtesting()) return true
   try {
-    localStorage.setItem(slotKey, String(slot))
+    localStorage.setItem(key, value)
     return true
   } catch {
     return false
   }
 }
-export const restore = () => load(readSlot(activeSlot()), Date.now())
+export const useSlot = (slot: number) => write(slotKey, String(slot))
+export function restore() {
+  const own = load(readSlot(activeSlot()), Date.now())
+  return playtesting() ? { state: unlocked(own.state), offline: 0, seconds: 0, valid: true } : own
+}
 export function save(s: Ride, slot = activeSlot()) {
   const saved = Date.now()
-  try {
-    localStorage.setItem(keyFor(slot), JSON.stringify({ ...s, saved }))
-    s.saved = saved
-  } catch {
-    return false
-  }
+  if (!write(keyFor(slot), JSON.stringify({ ...s, saved }))) return false
+  s.saved = saved
   return true
 }
 
