@@ -93,6 +93,21 @@ body:not([data-screen='fight']) #arena {
 #departures button:is(:hover, :focus-visible) em {
   color: inherit;
 }
+/* A playtest adds every line as a strip of rollsigns. */
+#departures > div {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 4px;
+  padding: 7px 6px 5px;
+}
+#departures div button {
+  display: block;
+  padding: 5px 0 7px;
+  border: 0;
+  background: var(--route);
+  color: var(--ink);
+  text-align: center;
+}
 #city {
   position: absolute;
   right: var(--pad);
@@ -148,6 +163,16 @@ body:not([data-screen='fight']) #arena {
   #departures em {
     display: block;
     margin-top: 4px;
+  }
+  #departures > div {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(5, 1fr);
+    padding: 4px;
+  }
+  #departures div button:nth-child(n) {
+    padding: 7px 0 9px;
+    background: var(--route);
+    text-align: center;
   }
   #city {
     display: none;

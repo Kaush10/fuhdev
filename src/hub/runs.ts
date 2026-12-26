@@ -4,6 +4,7 @@ import { fmt, routes } from '../data/economy'
 import type { Mode } from '../fight/engine'
 import { modes, tiers } from '../fight/setup'
 import { crown, fareMet, finaleOpen, type Ride } from '../game'
+import { playtesting } from '../playtest'
 import { stars } from './map'
 import { icon } from './icons'
 import { press, segment, type Host, type Tab } from '.'
@@ -11,7 +12,8 @@ import { press, segment, type Host, type Tab } from '.'
 const sections = ['gauntlet', 'bosses', 'arena']
 export function runs(s: Ride, host: Host, redraw: () => void): Tab {
   let view = 0,
-    tier = 0,
+    // A playtest opens on the hardest rung, one press from the fight.
+    tier = playtesting() ? 2 : 0,
     lab = 0
   const gauntlet = () => `
     <p class="note">Six runs with their own rules. Win one and its relic works on every line, forever. A clean run earns silver, and so does a third of the clock left over. Do both for gold.</p>
@@ -43,7 +45,7 @@ export function runs(s: Ride, host: Host, redraw: () => void): Tab {
     const { name, brief, format, locked, need } = modes.find((m) => m.mode === mode)!
     const rung = tiers[tier]
     const steep = mode === 'versus' && !locked(s) && rung.locked(s)
-    const shut = (mode === 'finale' ? !finaleOpen(s) : locked(s)) || steep
+    const shut = (mode === 'finale' ? !finaleOpen(s) && !playtesting() : locked(s)) || steep
     const picker =
       mode === 'versus' ? segment('tier', ['Normal', 'Hard', 'Boss'], tier, 'Difficulty')
       : mode === 'spar' || mode === 'lab' ? segment('lab', ['Sparring', 'Practice Lab'], lab, 'Warm-up')

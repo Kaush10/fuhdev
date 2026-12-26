@@ -15,6 +15,15 @@ const clips = JSON.parse(await readFile(new URL('./fixtures/clips.json', import.
 
 // Runs inside the page: remembers every sound that starts, and plays the game the way a person would.
 function passenger() {
+  // Play to a silent output. Every source still starts and ends on time.
+  const connect = AudioNode.prototype.connect
+  AudioNode.prototype.connect = function (to, ...rest) {
+    if (!(to instanceof AudioDestinationNode)) return connect.call(this, to, ...rest)
+    const hush = new GainNode(to.context, { gain: 0 })
+    connect.call(hush, to)
+    connect.call(this, hush)
+    return to
+  }
   window.cues = []
   const files = new WeakMap()
   const bytes = Response.prototype.arrayBuffer
@@ -206,7 +215,7 @@ async function board(browser, engine, hasTouch = false) {
         if (gl?.getError()) return 'WebGL error'
         const boxes = [
           ...document.querySelectorAll(
-            '#line,.plate,footer>button,#view,#yell,#tactic,#gate,#run,#strikes,#echo,#lungs,#award,#toast,#buff,#prize,#caption,#event[data-bonus="2"],h1,#menu,#skip,#answer,.corner,#clock,#pause,#banner,#cut,#readout dl,#readout button,#warning,#pad,#strikes-pad>button,.combo,#hurry,#result,#bar>*,#hub nav button',
+            '#line,.plate,footer>button,#view,#yell,#tactic,#gate,#run,#strikes,#echo,#lungs,#award,#toast,#buff,#prize,#caption,#event[data-bonus="2"],h1,#menu,#skip,#answer,#playtest,.corner,#clock,#pause,#banner,#cut,#readout dl,#readout button,#warning,#pad,#strikes-pad>button,.combo,#hurry,#result,#bar>*,#hub nav button',
           ),
         ]
           .filter((node) => node.checkVisibility({ visibilityProperty: true }))
@@ -267,7 +276,7 @@ const starter = [6, 6, 5, 4, 3, 2, 1]
 
 // Each runs in its own browser tab. A second argument means one tab per variant.
 const everySize = Object.keys(sizes)
-const variants = { intro: everySize, lines: everySize, hub: everySize, driver: everySize, sparring: everySize, cameras: everySize, lab: everySize, reduced: everySize, arcade: ['hard', 'boss', 'endless'] }
+const variants = { intro: everySize, lines: everySize, hub: everySize, driver: everySize, sparring: everySize, cameras: everySize, lab: everySize, reduced: everySize, playtest: everySize, arcade: ['hard', 'boss', 'endless'] }
 const scenarios = {
   async intro(r, size) {
     await r.size(size)
@@ -850,6 +859,96 @@ const scenarios = {
     assert.equal((await r.state()).endless, 1)
   },
 
+  async playtest(r, size) {
+    await r.size(size)
+    // An odd but valid save: old schema, second slot active, quiet mixer.
+    const v7 = await readFile(new URL('./fixtures/v7.json', import.meta.url), 'utf8')
+    const quiet = JSON.stringify({ ...r.fresh, intro: true, yells: 12, mute: true, levels: [11, 22, 33, 44, 55] }, null, 1)
+    await r.page.reload()
+    await r.page.evaluate(([v7, quiet]) => {
+      localStorage.setItem('fuhdev.ride.v1', v7)
+      localStorage.setItem('fuhdev.ride.v1.2', quiet)
+      localStorage.setItem('fuhdev.slot', '1')
+    }, [v7, quiet])
+    const stored = () => r.page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()))
+    const before = await stored()
+    const same = async (step) => assert.equal(await stored(), before, 'saves changed ' + step)
+    const title = async () => {
+      await r.see('#progress', 'PLAYTEST')
+      assert.equal(await r.page.evaluate(() => new URL(location.href).searchParams.get('playtest')), '1')
+    }
+    const fight = async (go) => {
+      await r.click(`[data-go="${go}"]`)
+      await r.see('#banner', 'FIGHT!', 30000)
+      await r.gone('#doors')
+      assert.ok(await r.page.locator('#playtest').isVisible())
+      await r.shot(`playtest-${go.replace(':', '-')}-${size}`)
+      await same('during ' + go)
+      await r.page.reload()
+      await title()
+      await same('after leaving ' + go)
+    }
+
+    // The address opens it.
+    await r.page.goto(url + '?playtest=1')
+    await title()
+    assert.equal(await r.page.locator('#mix').getAttribute('aria-pressed'), 'true')
+    await r.wait(300)
+    await r.shot('playtest-title-' + size)
+    for (const go of ['finale:0', 'versus:1', 'versus:2', 'endless:0']) await fight(go)
+
+    // Any line, from the title and from the map.
+    assert.equal(await r.page.locator('#departures div button').count(), 10)
+    await r.click('[data-go="line:3"]')
+    await r.see('#route', '13 SILVER')
+    await r.gone('#doors')
+    await r.wait(500)
+    await r.shot('playtest-ride-' + size)
+    await r.press('Space')
+    await r.press('m')
+    await r.tab('map')
+    await r.click('[data-do="line"][data-arg="8"]')
+    await r.shot('playtest-map-' + size)
+    await r.click('[data-do="ride"]')
+    await r.see('#route', '1 YELLOW')
+    await r.gone('#doors')
+    // Off the last line, the arena still has nothing locked and opens on the boss.
+    await r.press('m')
+    await r.tab('runs', 2)
+    assert.equal(await r.page.locator('[data-do="fight"]:disabled').count(), 0)
+    assert.equal(await r.page.locator('[data-do="tier"][data-arg="2"]').getAttribute('aria-pressed'), 'true')
+    await r.shot('playtest-arena-' + size)
+    await r.tab('setup')
+    assert.equal(await r.page.locator('[data-do="slot"],[data-do="import"]').count(), 0)
+    await r.page.locator('[data-do="playtest"]').scrollIntoViewIfNeeded()
+    await r.shot('playtest-setup-' + size)
+    await same('while riding')
+
+    // The switch in Setup closes it, and opens it again.
+    await r.click('[data-do="playtest"]')
+    await r.see('#progress', '22 ILLINI')
+    await r.wait(300)
+    assert.equal(new URL(r.page.url()).search, '')
+    assert.equal(await r.page.locator('#playtest').isVisible(), false)
+    await same('after the switch')
+    await r.click('[data-go="setup"]')
+    await r.click('[data-do="playtest"]')
+    await title()
+    await same('after switching back on')
+    await r.click('[data-go="exit"]')
+    await r.see('#progress', '22 ILLINI')
+    await same('after Exit Playtest')
+    // The real ride picks up where it was, on its own slot.
+    await r.click('#hop')
+    await r.press('Space')
+    await r.press('m')
+    await r.tab('setup')
+    await r.click('[data-do="home"]')
+    const mine = await r.state(key + '.2')
+    assert.deepEqual([mine.yells, mine.route, mine.mute, mine.relics.some(Boolean)], [13, 0, true, false])
+    assert.equal(await r.page.evaluate(() => localStorage.getItem('fuhdev.ride.v1')), v7)
+  },
+
   async saves(r) {
     for (const version of ['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v2.0', 'v2.1']) {
       const raw = JSON.parse(await readFile(new URL(`./fixtures/${version}.json`, import.meta.url), 'utf8'))
@@ -1027,7 +1126,7 @@ async function pace(browser, engine) {
 
 const engines = [webkit, chromium].filter((e) => !onlyEngine || e.name() === onlyEngine)
 const browsers = Object.fromEntries(
-  await Promise.all(engines.map(async (e) => [e.name(), await e.launch(e.name() === 'chromium' ? { channel: 'chromium' } : {})])),
+  await Promise.all(engines.map(async (e) => [e.name(), await e.launch(e.name() === 'chromium' ? { channel: 'chromium', args: ['--mute-audio'] } : {})])),
 )
 let failed = 0
 try {

@@ -115,6 +115,8 @@ export function fresh() {
   }
 }
 export type Ride = ReturnType<typeof fresh>
+// What a rider sets for themselves, and keeps on any other ride.
+export const settings = ({ levels, on, mute, resolution, dither, shake, calm }: Ride) => ({ levels, on, mute, resolution, dither, shake, calm })
 
 type Source = 'click' | 'passive' | 'counter' | 'fight'
 const ledger: Source[] = ['click', 'passive', 'counter', 'fight']

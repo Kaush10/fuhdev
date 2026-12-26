@@ -38,7 +38,7 @@ The driver has a limit too. Watch the front row: they start checking the mirror 
 4. **Map**: ten lines in three acts, with weather, stars, the MTD Pass and the Mastery card.
 5. **Runs**: six challenge runs with their own rules and a relic each, ten boss showdowns, the arena and its badges. A clean run or a fast one turns the bronze cup silver. Both make it gold.
 6. **Sound**: a soundboard with every clip, a jukebox, challenge cups, boss trophies, stop stamps and where your Aura came from.
-7. **Setup**: a five-channel mixer, 320p/480p/720p, dither, screen shake, reduced motion, three save slots, export and import, and Replay Intro.
+7. **Setup**: a five-channel mixer, 320p/480p/720p, dither, screen shake, reduced motion, three save slots, export and import, Playtest Mode, and Replay Intro.
 
 **Aura** lasts one line. **Street Cred** comes from honors, bosses and challenges, and buys crew levels and skills. **Transit Clout** prints on every transfer and buys pass perks. To transfer you need the fare and a win over that line's boss.
 
@@ -69,6 +69,12 @@ Finish the map and you can start **New Game+**: double Aura, tougher bosses and 
 ## Saves
 
 The ride saves in this browser and earns up to eight hours while you are away. Saves from v1 through v7, 2.0 and 2.1 carry over. To change devices, export in **Setup** and paste the text into Import on the other one.
+
+## Playtest
+
+Add `?playtest=1` to the address, or turn on **Playtest Mode** in **Setup**. You get a spare ride with every line, fight, upgrade and Mastery punch open. The title screen puts Final Stop, all three rematches, Endless, the Practice Lab and each of the ten lines one press away. A yellow **PLAYTEST** tab stays on the left edge while you play.
+
+The spare ride lives in memory and nothing writes to your saves. Reload for a fresh one. Exit from the title or Setup and your own ride is where you left it.
 
 ## Develop
 

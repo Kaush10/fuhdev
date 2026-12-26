@@ -2,6 +2,7 @@ import { bosses } from '../data/challenges'
 import { acts, finale, fmt, pass, routes, type Weather } from '../data/economy'
 import { hasLap, laps } from '../data/mastery'
 import { cloutFor, fareMet, finaleOpen, lastLine, lineBonus, passCost, punch, ready, crown, type Ride } from '../game'
+import { playtesting } from '../playtest'
 import { el, label, modal } from '../ui/dom'
 import { height, nearest, paintMap, width } from './atlas'
 import { press, price, segment, type Host, type Tab } from '.'
@@ -24,12 +25,13 @@ export function map(s: Ride, host: Host, redraw: () => void): Tab {
   function detail() {
     const i = at()
     if (i === routes.length) {
-      const open = finaleOpen(s)
+      const lap = finaleOpen(s),
+        open = lap || playtesting()
       return `<section class="card line-card" style="--route:${finale.color}">
         <header><strong>M</strong><h3>${finale.name}</h3><p>Act III • Midnight, wet pavement, fryer light</p></header>
         <dl class="facts"><div><dt>Boss</dt><dd>${s.relics[crown] ? 'Dev & the Squad, beaten' : 'Dev & the Squad'}</dd></div><div><dt>Prize</dt><dd>Golden Fry Crown</dd></div></dl>
         <p>${open ? 'The 999 is out of road. He is waiting under the arches.' : `Finish the 999 AURA EXPRESS: ${fmt(routes[lastLine].fare)} Aura and its boss.`}</p>
-        <div class="choices">${press('finale', 0, 'Get off the bus', `class="buy" ${open ? '' : 'disabled'}`)}${s.relics[crown] ? press('mastery', 0, `New Game+ • Mastery ${s.mastery + 1}`, `class="buy" ${open ? '' : 'disabled'}`) : ''}</div>
+        <div class="choices">${press('finale', 0, 'Get off the bus', `class="buy" ${open ? '' : 'disabled'}`)}${s.relics[crown] ? press('mastery', 0, `New Game+ • Mastery ${s.mastery + 1}`, `class="buy" ${lap ? '' : 'disabled'}`) : ''}</div>
       </section>`
     }
     const r = routes[i]
@@ -42,6 +44,7 @@ export function map(s: Ride, host: Host, redraw: () => void): Tab {
       <div class="fare"><span>Fare to ${next}</span><b class="earned">${fmt(riding ? s.earned : i < s.route ? r.fare : 0)} / ${fmt(r.fare)}</b><i class="meter"><i style="width:${part * 100}%"></i></i></div>
       ${riding ? `<div class="choices">${press('boss', i, s.beaten ? 'Boss rematch' : 'Boss showdown', 'class="buy"')}${i < lastLine ? press('transfer', i, `Transfer ${price('clout', cloutFor(s.earned))}`, `class="buy" ${ready(s) ? '' : 'disabled'}`) : ''}</div>
       <p class="note">${i === lastLine ? 'Pay the fare and beat the boss to reach the final stop.' : `Transferring clears Aura, gear and upgrades. You keep Cred, crew, lab, relics and stamps, and the driver prints ${fmt(cloutFor(s.earned))} Clout.`}</p>` : i < s.route || s.mastery ? press('boss', i, 'Boss rematch', `class="buy" ${s.stars[i] ? '' : 'disabled'}`) : ''}
+      ${playtesting() && !riding ? `<div class="choices">${press('ride', i, 'Ride this line', 'class="buy"')}</div>` : ''}
     </section>`
   }
   const list = () => `
@@ -108,6 +111,10 @@ export function map(s: Ride, host: Host, redraw: () => void): Tab {
         redraw()
       },
       boss: (arg) => host.begin({ boss: Number(arg) }),
+      ride(arg) {
+        chosen = -1
+        host.ride(Number(arg))
+      },
       finale: () => host.fight('finale'),
       transfer() {
         const next = routes[s.route + 1]

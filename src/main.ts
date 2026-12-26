@@ -7,10 +7,11 @@ import type { FightScreen } from './arena'
 import { audioEngine } from './audio/engine'
 import { boosts, finale, fmt, gear, routes } from './data/economy'
 import type { Mode } from './fight/engine'
-import { advance, canBoost, canTune, finaleOpen, fresh, newGamePlus, ready, transfer, tuneCost, type Ride } from './game'
+import { advance, canBoost, canTune, finaleOpen, fresh, newGamePlus, ready, settings, transfer, tuneCost, type Ride } from './game'
 import { createHub } from './hub'
 import { marquee } from './leds'
 import { logo } from './logo'
+import { playtesting, setPlaytest } from './playtest'
 import { calm, cameras, createStage, type Stage } from './render/scene'
 import { createRide } from './ride'
 import { activeSlot, restore, save, switchSlot } from './save'
@@ -70,6 +71,7 @@ function play(stage: Stage) {
       ride.begin(kind)
     },
     fight: (mode, tier) => enterArena(mode, tier),
+    ride: rideLine,
     transfer: () => changeBus(() => transfer(s)),
     mastery: () => changeBus(() => newGamePlus(s)),
     adopt(next, slot) {
@@ -84,7 +86,11 @@ function play(stage: Stage) {
   })
   const refreshTitle = departures(s, (id) => {
     audio.play('sfx-ui-click')
-    if (id === 'new') newRide()
+    const [mode, arg] = id.split(':')
+    if (mode === 'line') rideLine(Number(arg))
+    else if (arg) enterArena(mode as Mode, Number(arg))
+    else if (id === 'exit') setPlaytest(false)
+    else if (id === 'new') newRide()
     else if (id === 'gauntlet' || id === 'arena') hub.open('runs', id)
     else hub.open(id)
   })
@@ -142,8 +148,7 @@ function play(stage: Stage) {
     if (!s.intro) return coldOpen()
     const slot = emptySlot()
     const start = () => {
-      const { levels, on, mute, resolution, dither, shake } = s
-      if (adopt({ ...fresh(), levels, on, mute, resolution, dither, shake, calm: s.calm }, slot)) coldOpen()
+      if (adopt({ ...fresh(), ...settings(s) }, slot)) coldOpen()
     }
     if (slot !== undefined) return start()
     modal({
@@ -227,6 +232,9 @@ function play(stage: Stage) {
       await pause(1000)
       audio.play('sfx-doors')
     })
+  }
+  function rideLine(route: number) {
+    changeBus(() => (s.route = route))
   }
   function enterArena(mode: Mode, tier = 0) {
     const from = screen
@@ -376,6 +384,7 @@ function play(stage: Stage) {
     if (shut) blind.step(dt, false)
     requestAnimationFrame(frame)
   }
+  show('#playtest', playtesting())
   preferences()
   ride.reset()
   refreshTitle()
